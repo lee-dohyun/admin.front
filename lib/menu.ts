@@ -94,6 +94,14 @@ export const adminMenus: MenuItem[] = [
     apiPrefixes: ["/api/admin/member-grades"],
     requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
   },
+  {
+    // 1:1 고객 문의 조회·답변(gateway#335).
+    // auth.api AdminAuthInterceptor 도 /api/admin/inquiries 에 MEMBER_MANAGER / SYSTEM_ADMIN 을 요구한다.
+    title: "1:1 문의 관리",
+    href: "/admin/inquiries",
+    apiPrefixes: ["/api/admin/inquiries"],
+    requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
+  },
 ];
 
 /**
