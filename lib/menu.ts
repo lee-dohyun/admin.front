@@ -55,6 +55,14 @@ export const adminMenus: MenuItem[] = [
     requiredRoles: ["PRODUCT_MANAGER", "SYSTEM_ADMIN"],
   },
   {
+    // 상품 리뷰 모더레이션(gateway#333). 신고 누적·부적절 리뷰 숨김/숨김 해제.
+    // product.api AdminAuthInterceptor 도 /api/admin/reviews 에 PRODUCT_MANAGER 를 요구한다.
+    title: "리뷰 관리",
+    href: "/admin/reviews",
+    apiPrefixes: ["/api/admin/reviews"],
+    requiredRoles: ["PRODUCT_MANAGER", "SYSTEM_ADMIN"],
+  },
+  {
     title: "주문 관리",
     href: "/admin/orders",
     apiPrefixes: ["/api/admin/orders"],
