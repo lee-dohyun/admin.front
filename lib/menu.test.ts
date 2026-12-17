@@ -325,3 +325,25 @@ describe("리뷰 관리(gateway#333) 접근 규칙", () => {
     expect(resolveAccess(adminMenus, "/api/admin/reviews-export")).toBeUndefined();
   });
 });
+
+describe("1:1 문의 관리(gateway#335) 접근 규칙", () => {
+  it("화면과 API 모두 규칙이 있고 MEMBER_MANAGER/SYSTEM_ADMIN 만 허용한다", () => {
+    for (const path of [
+      "/admin/inquiries",
+      "/api/admin/inquiries",
+      "/api/admin/inquiries/15/answer",
+    ]) {
+      const access = resolveAccess(adminMenus, path);
+      expect(access?.title).toBe("1:1 문의 관리");
+      expect(hasPermission(access!.requiredRoles, ["MEMBER_MANAGER"])).toBe(true);
+      expect(hasPermission(access!.requiredRoles, ["SYSTEM_ADMIN"])).toBe(true);
+      expect(hasPermission(access!.requiredRoles, ["ORDER_MANAGER"])).toBe(false);
+      expect(hasPermission(access!.requiredRoles, ["PRODUCT_MANAGER"])).toBe(false);
+      expect(hasPermission(access!.requiredRoles, [])).toBe(false);
+    }
+  });
+
+  it("비슷한 이름의 경로는 규칙을 물려받지 않는다", () => {
+    expect(resolveAccess(adminMenus, "/api/admin/inquiries-export")).toBeUndefined();
+  });
+});
