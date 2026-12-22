@@ -364,3 +364,19 @@ describe("입점·광고 문의(gateway#412) 접근 규칙", () => {
     }
   });
 });
+
+describe("공지사항·FAQ 관리(gateway#417) 접근 규칙", () => {
+  it.each([
+    ["공지사항 관리", ["/admin/notices", "/api/admin/notices", "/api/admin/notices/9"]],
+    ["FAQ 관리", ["/admin/faqs", "/api/admin/faqs", "/api/admin/faqs/some-uuid"]],
+  ])("%s 는 화면과 API 모두 MEMBER_MANAGER/SYSTEM_ADMIN 만 허용한다", (title, paths) => {
+    for (const path of paths) {
+      const access = resolveAccess(adminMenus, path);
+      expect(access?.title).toBe(title);
+      expect(hasPermission(access!.requiredRoles, ["MEMBER_MANAGER"])).toBe(true);
+      expect(hasPermission(access!.requiredRoles, ["SYSTEM_ADMIN"])).toBe(true);
+      expect(hasPermission(access!.requiredRoles, ["PARTNER"])).toBe(false);
+      expect(hasPermission(access!.requiredRoles, [])).toBe(false);
+    }
+  });
+});
