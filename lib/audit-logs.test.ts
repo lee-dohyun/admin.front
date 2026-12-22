@@ -22,6 +22,7 @@ describe("감사 기록 조회 조건(gateway#416)", () => {
 
   it("모르는 행위는 코드 그대로, 시각은 한국 시간으로 보여 준다", () => {
     expect(auditActionLabel("order", "ORDER_REFUND")).toBe("전체 환불");
+    expect(auditActionLabel("auth", "FAQ_DELETE")).toBe("FAQ 삭제");
     expect(auditActionLabel("order", "NEW_ACTION")).toBe("NEW_ACTION");
     expect(auditRoles("ORDER_MANAGER,default-roles-staff,offline_access,uma_authorization")).toBe("ORDER_MANAGER");
     expect(auditRoles("PARTNER(sellerId=7)")).toBe("PARTNER(sellerId=7)");
