@@ -4,6 +4,13 @@ export interface MenuItem {
   title: string;
   href: string;
   /**
+   * `true`면 `pathname === href`일 때만 매칭하고 하위 경로 접두사 매칭을 막는다.
+   *
+   * `/admin`처럼 모든 관리자 경로의 공통 루트가 되는 메뉴에 접두사 매칭을 쓰면
+   * `/admin/<미등록>`까지 매칭되어 deny-by-default 원칙이 무력화된다(admin.front#107).
+   */
+  exactMatch?: boolean;
+  /**
    * 이 메뉴가 관장하는 API 경로 접두사.
    *
    * 미들웨어의 인가 판정은 화면 경로(`href`)와 이 목록을 **함께** 본다. 화면에만 역할 검사를
@@ -26,6 +33,15 @@ export interface MenuItem {
 }
 
 export const adminMenus: MenuItem[] = [
+  {
+    // 인증된 모든 staff 직원의 기본 진입점(admin.front#107).
+    // `exactMatch: true`를 빼면 `/admin/<미등록>`까지 이 규칙에 걸려 deny-by-default가 무력화된다.
+    // `apiPrefixes`를 두지 않아 기존 하위 API의 역할 제한은 그대로 유지된다.
+    title: "운영 홈",
+    href: "/admin",
+    exactMatch: true,
+    requiredRoles: [],
+  },
   {
     title: "상품 관리",
     href: "/admin/products",
@@ -155,7 +171,10 @@ export function resolveAccess(menus: MenuItem[], pathname: string): MenuItem | u
       const found = resolveAccess(menu.children, pathname);
       if (found) return found;
     }
-    if (matchesPrefix(pathname, menu.href)) return menu;
+    const matchesHref = menu.exactMatch
+      ? pathname === menu.href
+      : matchesPrefix(pathname, menu.href);
+    if (matchesHref) return menu;
     if (menu.apiPrefixes?.some((prefix) => matchesPrefix(pathname, prefix))) return menu;
   }
   return undefined;
