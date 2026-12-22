@@ -134,6 +134,20 @@ export const adminMenus: MenuItem[] = [
     apiPrefixes: ["/api/admin/inquiries"],
     requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
   },
+  {
+    // 쇼핑몰 공지사항·FAQ 글 관리(gateway#417).
+    // auth.api AdminAuthInterceptor 도 /api/admin/notices, /api/admin/faqs 에 같은 두 역할을 요구한다.
+    title: "공지사항 관리",
+    href: "/admin/notices",
+    apiPrefixes: ["/api/admin/notices"],
+    requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
+  },
+  {
+    title: "FAQ 관리",
+    href: "/admin/faqs",
+    apiPrefixes: ["/api/admin/faqs"],
+    requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
+  },
 ];
 
 /**
