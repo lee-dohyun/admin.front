@@ -93,7 +93,7 @@ function BannerEditor({
         />
       </Field>
       <Field label="이미지 (선택) — JPG, PNG, WEBP, 5MB 이하">
-        <input type="file" accept="image/jpeg,image/png,image/webp" disabled={uploading || busy} onChange={upload} />
+        <input type="file" aria-label="이미지" accept="image/jpeg,image/png,image/webp" disabled={uploading || busy} onChange={upload} />
       </Field>
       {uploading && <p>이미지 올리는 중…</p>}
       {form.imageUrl && (
@@ -106,7 +106,7 @@ function BannerEditor({
         </div>
       )}
       <Field label="배경색">
-        <select className="input" value={form.bgColor} onChange={(e) => onChange({ bgColor: e.target.value })}>
+        <select className="input" aria-label="배경색" value={form.bgColor} onChange={(e) => onChange({ bgColor: e.target.value })}>
           {BANNER_COLORS.map((c) => (
             <option key={c.value} value={c.value}>
               {c.label}

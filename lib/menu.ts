@@ -49,6 +49,14 @@ export const adminMenus: MenuItem[] = [
     requiredRoles: ["PARTNER", "SYSTEM_ADMIN"],
   },
   {
+    // 비로그인 방문자의 입점·광고 문의(gateway#412). 입점 담당(PARTNER)이 본다.
+    // auth.api AdminAuthInterceptor 도 /api/admin/business-inquiries 에 같은 두 역할을 요구한다.
+    title: "입점·광고 문의",
+    href: "/admin/business-inquiries",
+    apiPrefixes: ["/api/admin/business-inquiries"],
+    requiredRoles: ["PARTNER", "SYSTEM_ADMIN"],
+  },
+  {
     title: "카테고리 관리",
     href: "/admin/categories",
     apiPrefixes: ["/api/admin/categories"],
