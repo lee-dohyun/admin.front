@@ -92,6 +92,12 @@ export const AUDIT_ACTION_LABEL: Record<AuditService, Record<string, string>> = 
     INQUIRY_ANSWER: "1:1 문의 답변",
     BUSINESS_INQUIRY_LIST_VIEW: "입점·광고 문의 목록 조회",
     BUSINESS_INQUIRY_STATUS_CHANGE: "입점·광고 문의 상태 변경",
+    NOTICE_CREATE: "공지사항 등록",
+    NOTICE_UPDATE: "공지사항 수정",
+    NOTICE_DELETE: "공지사항 삭제",
+    FAQ_CREATE: "FAQ 등록",
+    FAQ_UPDATE: "FAQ 수정",
+    FAQ_DELETE: "FAQ 삭제",
   },
 };
 
