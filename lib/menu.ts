@@ -63,6 +63,14 @@ export const adminMenus: MenuItem[] = [
     requiredRoles: ["PRODUCT_MANAGER", "SYSTEM_ADMIN"],
   },
   {
+    // 메인 페이지 프로모션 배너(gateway#415). 이미지 업로드는 「상품 관리」의 /api/admin/upload 를 같이 쓴다(역할이 같다).
+    // product.api AdminAuthInterceptor 도 /api/admin/banners 에 조회까지 PRODUCT_MANAGER 를 요구한다.
+    title: "배너 관리",
+    href: "/admin/banners",
+    apiPrefixes: ["/api/admin/banners"],
+    requiredRoles: ["PRODUCT_MANAGER", "SYSTEM_ADMIN"],
+  },
+  {
     title: "주문 관리",
     href: "/admin/orders",
     apiPrefixes: ["/api/admin/orders"],
