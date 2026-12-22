@@ -78,6 +78,8 @@ const MENU_DESCRIPTIONS: Record<string, string> = {
   "/admin/members": "회원 목록 조회, 상세 확인 및 등급 수동 조정",
   "/admin/member-grades": "회원 등급별 기준액과 할인율 정책 관리",
   "/admin/inquiries": "고객 1:1 문의 조회 및 답변 등록·수정",
+  "/admin/notices": "쇼핑몰 공지사항 작성·수정·게시",
+  "/admin/faqs": "자주 묻는 질문 작성·수정·표시 순서 관리",
 };
 
 /**
