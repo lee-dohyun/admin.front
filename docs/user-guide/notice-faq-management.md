@@ -5,7 +5,7 @@
 | 대상 | 직원(고객 안내 담당) |
 | 화면 주소 | 공지사항 <https://admin.posselect.com/admin/notices>, FAQ <https://admin.posselect.com/admin/faqs> |
 | 필요한 권한 | 회원 담당 역할(MEMBER_MANAGER) 또는 시스템 관리자(SYSTEM_ADMIN) |
-| 최종 확인 | (미확인) — 자동 테스트만 통과 |
+| 최종 확인 | 2026-12-22 (운영 버전 `c843a0d`) — 공지사항과 FAQ의 작성·게시·삭제를 운영 화면에서 확인 |
 | 관련 이슈 | lee-dohyun/gateway#417 |
 
 ## 1. 이 기능으로 할 수 있는 일
