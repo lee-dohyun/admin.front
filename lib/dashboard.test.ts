@@ -95,6 +95,8 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
         "/admin/members",
         "/admin/member-grades",
         "/admin/inquiries",
+        "/admin/notices",
+        "/admin/faqs",
       ]);
       expect(getQuickLinks(["PARTNER"]).map((l) => l.href)).toEqual([
         "/admin/sellers",
