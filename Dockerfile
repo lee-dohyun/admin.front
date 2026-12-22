@@ -37,8 +37,10 @@ RUN addgroup -g 1001 -S nodejs && \
 COPY --from=builder /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+# 서버 로그를 한 줄 JSON 으로 바꾸는 로거. Next 보다 먼저 올라가야 기동 로그까지 잡힌다(posselect-shell#20).
+COPY --from=builder /app/logging ./logging
 
 USER nextjs
 EXPOSE 3000
 
-CMD ["node", "server.js"]
+CMD ["node", "--require", "./logging/register.cjs", "server.js"]

@@ -11,6 +11,8 @@ const EXPECTED_ISSUER =
 const JWKS = createRemoteJWKSet(new URL(`${KEYCLOAK_INTERNAL_URL}/protocol/openid-connect/certs`));
 
 export type AdminClaims = { 
+  /** Keycloak 사용자 ID(sub). 로그에는 이메일 대신 이것을 남긴다. */
+  userId?: string;
   email: string; 
   name?: string; 
   roles: string[];
@@ -43,6 +45,7 @@ export async function verifyAdminToken(token: string): Promise<AdminClaims | nul
     }
 
     return { 
+      userId: payload.sub,
       email: String(payload.email), 
       name: payload.name ? String(payload.name) : undefined, 
       roles,

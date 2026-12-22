@@ -41,7 +41,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
   try {
     const result = await issuePartnerAccount(seller.id, seller.email, seller.name);
     const admin = await verifyAdminToken(token);
-    console.info(`[partner-account] 발급 sellerId=${seller.id} username=${result.account.username} by=${admin?.email ?? "?"}`);
+    console.info(`[partner-account] 발급 sellerId=${seller.id} accountId=${result.account.id} by=${admin?.userId ?? "?"}`);
     return NextResponse.json(result, { status: 201, headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return fail(e);
@@ -58,7 +58,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
   try {
     const result = await resetPartnerPassword(sellerId);
     const admin = await verifyAdminToken(adminToken(request));
-    console.info(`[partner-account] 비밀번호 재발급 sellerId=${sellerId} username=${result.account.username} by=${admin?.email ?? "?"}`);
+    console.info(`[partner-account] 비밀번호 재발급 sellerId=${sellerId} accountId=${result.account.id} by=${admin?.userId ?? "?"}`);
     return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     return fail(e);
