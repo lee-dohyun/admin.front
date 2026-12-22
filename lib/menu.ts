@@ -118,6 +118,14 @@ export const adminMenus: MenuItem[] = [
     apiPrefixes: ["/api/admin/inquiries"],
     requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
   },
+  {
+    // 직원·파트너 행위와 개인정보 조회 기록(gateway#416). 기록 대상인 담당자 역할에는 열지 않는다.
+    // auth.api·product.api·order.api 도 /api/admin/audit-logs 에 SYSTEM_ADMIN 만 허용한다.
+    title: "감사 기록",
+    href: "/admin/audit-logs",
+    apiPrefixes: ["/api/admin/audit-logs"],
+    requiredRoles: ["SYSTEM_ADMIN"],
+  },
 ];
 
 /**
