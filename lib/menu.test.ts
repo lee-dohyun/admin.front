@@ -395,6 +395,20 @@ describe("입점·광고 문의(gateway#412) 접근 규칙", () => {
   });
 });
 
+describe("감사 기록(gateway#416) 접근 규칙", () => {
+  it("화면과 API 모두 SYSTEM_ADMIN 만 허용한다", () => {
+    for (const path of ["/admin/audit-logs", "/api/admin/audit-logs"]) {
+      const access = resolveAccess(adminMenus, path);
+      expect(access?.title).toBe("감사 기록");
+      expect(hasPermission(access!.requiredRoles, ["SYSTEM_ADMIN"])).toBe(true);
+      for (const role of ["PRODUCT_MANAGER", "ORDER_MANAGER", "MEMBER_MANAGER", "PARTNER"]) {
+        expect(hasPermission(access!.requiredRoles, [role])).toBe(false);
+      }
+      expect(hasPermission(access!.requiredRoles, [])).toBe(false);
+    }
+  });
+});
+
 describe("공지사항·FAQ 관리(gateway#417) 접근 규칙", () => {
   it.each([
     ["공지사항 관리", ["/admin/notices", "/api/admin/notices", "/api/admin/notices/9"]],

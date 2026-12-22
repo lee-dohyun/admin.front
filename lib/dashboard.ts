@@ -80,6 +80,7 @@ const MENU_DESCRIPTIONS: Record<string, string> = {
   "/admin/inquiries": "고객 1:1 문의 조회 및 답변 등록·수정",
   "/admin/notices": "쇼핑몰 공지사항 작성·수정·게시",
   "/admin/faqs": "자주 묻는 질문 작성·수정·표시 순서 관리",
+  "/admin/audit-logs": "직원·파트너가 한 일과 개인정보 조회 기록 검색",
 };
 
 /**

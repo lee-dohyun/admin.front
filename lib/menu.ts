@@ -135,6 +135,14 @@ export const adminMenus: MenuItem[] = [
     requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
   },
   {
+    // 직원·파트너 행위와 개인정보 조회 기록(gateway#416). 기록 대상인 담당자 역할에는 열지 않는다.
+    // auth.api·product.api·order.api 도 /api/admin/audit-logs 에 SYSTEM_ADMIN 만 허용한다.
+    title: "감사 기록",
+    href: "/admin/audit-logs",
+    apiPrefixes: ["/api/admin/audit-logs"],
+    requiredRoles: ["SYSTEM_ADMIN"],
+  },
+  {
     // 쇼핑몰 공지사항·FAQ 글 관리(gateway#417).
     // auth.api AdminAuthInterceptor 도 /api/admin/notices, /api/admin/faqs 에 같은 두 역할을 요구한다.
     title: "공지사항 관리",
