@@ -347,3 +347,20 @@ describe("1:1 문의 관리(gateway#335) 접근 규칙", () => {
     expect(resolveAccess(adminMenus, "/api/admin/inquiries-export")).toBeUndefined();
   });
 });
+
+describe("입점·광고 문의(gateway#412) 접근 규칙", () => {
+  it("화면과 API 모두 PARTNER/SYSTEM_ADMIN 만 허용한다", () => {
+    for (const path of [
+      "/admin/business-inquiries",
+      "/api/admin/business-inquiries",
+      "/api/admin/business-inquiries/some-uuid/status",
+    ]) {
+      const access = resolveAccess(adminMenus, path);
+      expect(access?.title).toBe("입점·광고 문의");
+      expect(hasPermission(access!.requiredRoles, ["PARTNER"])).toBe(true);
+      expect(hasPermission(access!.requiredRoles, ["SYSTEM_ADMIN"])).toBe(true);
+      expect(hasPermission(access!.requiredRoles, ["MEMBER_MANAGER"])).toBe(false);
+      expect(hasPermission(access!.requiredRoles, [])).toBe(false);
+    }
+  });
+});
