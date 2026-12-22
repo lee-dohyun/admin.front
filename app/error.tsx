@@ -73,7 +73,7 @@ export default function ErrorBoundary({
         />
 
         <div style={{ textAlign: "center", marginTop: 24 }}>
-          <Link href="/admin/products" className="text-muted" style={{ fontSize: 13 }}>
+          <Link href="/admin" className="text-muted" style={{ fontSize: 13 }}>
             관리자 홈
           </Link>
           {error.digest && (

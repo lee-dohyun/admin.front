@@ -25,7 +25,8 @@ export default function LoginPage() {
         setError("아이디 또는 비밀번호가 올바르지 않습니다.");
         return;
       }
-      router.push("/admin/products");
+      // 역할과 무관하게 모든 인증된 직원이 403 없이 진입하는 운영 홈으로 이동한다(admin.front#107).
+      router.push("/admin");
       router.refresh();
     } finally {
       setLoading(false);
