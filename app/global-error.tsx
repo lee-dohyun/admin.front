@@ -71,7 +71,7 @@ export default function GlobalError({
 
           <p style={{ fontSize: 13, marginTop: 20 }}>
             {/* 루트 레이아웃이 깨진 상태에서는 클라이언트 라우터도 불안정할 수 있으므로 전체 이동을 사용한다. */}
-            <a href="/admin/products" style={{ color: "#234e95" }}>
+            <a href="/admin" style={{ color: "#234e95" }}>
               관리자 홈
             </a>
           </p>

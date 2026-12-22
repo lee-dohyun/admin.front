@@ -44,7 +44,10 @@ export default async function RootLayout({
   const cookieStore = await cookies();
   const token = cookieStore.get("ADMIN_ACCESS_TOKEN")?.value;
   const claims = token ? await verifyAdminToken(token) : null;
-  const permittedMenus = filterMenus(adminMenus, claims?.roles || [], claims?.attributes);
+  // 미인증 상태(/login 등)에서는 requiredRoles: []인 「운영 홈」 메뉴도 노출하지 않는다(admin.front#107).
+  const permittedMenus = claims
+    ? filterMenus(adminMenus, claims.roles, claims.attributes)
+    : [];
 
   return (
     <html lang="ko">

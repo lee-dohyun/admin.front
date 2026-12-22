@@ -225,6 +225,23 @@ describe("resolveAccess / matchesPrefix (stretch)", () => {
   it("규칙이 정의되지 않은 경로는 undefined를 반환한다 (deny-by-default 전제)", () => {
     expect(resolveAccess(menus, "/admin/unknown")).toBeUndefined();
   });
+
+  it("exactMatch가 true인 메뉴는 정확히 같은 경로만 매칭하고 하위 경로는 물려주지 않는다", () => {
+    const menusWithHome: MenuItem[] = [
+      {
+        title: "운영 홈",
+        href: "/admin",
+        exactMatch: true,
+        requiredRoles: [],
+      },
+      ...menus,
+    ];
+
+    expect(resolveAccess(menusWithHome, "/admin")?.title).toBe("운영 홈");
+    expect(resolveAccess(menusWithHome, "/admin/products")?.title).toBe("상품 관리");
+    expect(resolveAccess(menusWithHome, "/admin/unknown")).toBeUndefined();
+    expect(resolveAccess(menusWithHome, "/admin-secret")).toBeUndefined();
+  });
 });
 
 /**
@@ -375,5 +392,43 @@ describe("입점·광고 문의(gateway#412) 접근 규칙", () => {
       expect(hasPermission(access!.requiredRoles, ["MEMBER_MANAGER"])).toBe(false);
       expect(hasPermission(access!.requiredRoles, [])).toBe(false);
     }
+  });
+});
+
+describe("운영 홈(/admin, admin.front#107) 접근 규칙", () => {
+  it("/admin은 exactMatch와 requiredRoles: []로 등록되어 인증된 모든 staff 역할을 허용한다", () => {
+    const access = resolveAccess(adminMenus, "/admin");
+    expect(access).toBeDefined();
+    expect(access?.title).toBe("운영 홈");
+    expect(access?.href).toBe("/admin");
+    expect(access?.exactMatch).toBe(true);
+    expect(access?.requiredRoles).toEqual([]);
+    expect(access?.apiPrefixes).toBeUndefined();
+
+    for (const roles of [
+      ["ORDER_MANAGER"],
+      ["MEMBER_MANAGER"],
+      ["PARTNER"],
+      ["PRODUCT_MANAGER"],
+      ["SYSTEM_ADMIN"],
+      [],
+    ]) {
+      expect(hasPermission(access!.requiredRoles, roles)).toBe(true);
+    }
+  });
+
+  it("/admin 규칙은 하위 미등록 경로로 확장되지 않는다 (deny-by-default 유지)", () => {
+    expect(resolveAccess(adminMenus, "/admin/unknown")).toBeUndefined();
+    expect(resolveAccess(adminMenus, "/admin/settings")).toBeUndefined();
+    expect(resolveAccess(adminMenus, "/admin/products-secret")).toBeUndefined();
+    expect(resolveAccess(adminMenus, "/api/admin/unknown")).toBeUndefined();
+  });
+
+  it("기존 하위 경로의 역할 제한은 /admin 추가로 인해 약화되지 않는다", () => {
+    const productsRule = resolveAccess(adminMenus, "/admin/products");
+    expect(productsRule?.title).toBe("상품 관리");
+    expect(hasPermission(productsRule!.requiredRoles, ["ORDER_MANAGER"])).toBe(false);
+    expect(hasPermission(productsRule!.requiredRoles, ["MEMBER_MANAGER"])).toBe(false);
+    expect(hasPermission(productsRule!.requiredRoles, ["PARTNER"])).toBe(false);
   });
 });

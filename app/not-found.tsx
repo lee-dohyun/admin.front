@@ -32,7 +32,7 @@ export default function NotFound() {
           title="페이지를 찾을 수 없습니다"
           description="요청하신 관리자 페이지의 주소가 잘못되었거나 삭제되었습니다."
           action={
-            <Link href="/admin/products" className="btn btn-primary blueprint">
+            <Link href="/admin" className="btn btn-primary blueprint">
               <BlueprintCorners />
               관리자 홈으로
             </Link>

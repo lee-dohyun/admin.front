@@ -13,7 +13,7 @@ describe("app/not-found.tsx", () => {
     expect(screen.getByText("페이지를 찾을 수 없습니다")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "관리자 홈으로" })).toHaveAttribute(
       "href",
-      "/admin/products",
+      "/admin",
     );
   });
 });
