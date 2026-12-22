@@ -3,6 +3,9 @@
  * 상태 값은 product.api ProductStatus 와 같아야 한다.
  */
 export const PRODUCT_STATUSES = ["DRAFT", "LIVE", "PAUSED", "ARCHIVED"] as const;
+/** 관리자 상품 목록 한 쪽의 상품 수(product.api 상한은 100). */
+export const PRODUCT_PAGE_SIZE = 50;
+
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
 
 export const PRODUCT_STATUS_LABEL: Record<

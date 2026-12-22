@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { BlueprintCorners, Button, Table, Tag } from "@posselect/ui";
+import { BlueprintCorners, Button, Input, Table, Tag } from "@posselect/ui";
 import CsvImportModal from "./CsvImportModal";
-import { PRODUCT_STATUS_LABEL, type ProductStatus } from "@/lib/products";
+import { PRODUCT_PAGE_SIZE, PRODUCT_STATUS_LABEL, type ProductStatus } from "@/lib/products";
 
 type ProductSummary = {
   id: number;
@@ -29,6 +29,11 @@ const FILTERS: { value: string; label: string }[] = [
 export default function AdminProductsPage() {
   const [products, setProducts] = useState<ProductSummary[]>([]);
   const [filter, setFilter] = useState("ALL");
+  // 입력 중인 검색어(keyword)와 실제로 조회한 검색어(q)를 나눈다 — 「검색」을 눌러야 조회한다.
+  const [keyword, setKeyword] = useState("");
+  const [q, setQ] = useState("");
+  const [page, setPage] = useState(0);
+  const [totalCount, setTotalCount] = useState(0);
   const [error, setError] = useState("");
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
 
@@ -42,32 +47,55 @@ export default function AdminProductsPage() {
   // (react-hooks/set-state-in-effect, gateway#286).
   const changeFilter = (value: string) => {
     setFilter(value);
+    setPage(0);
+    setError("");
+  };
+  const search = (value: string) => {
+    setQ(value.trim());
+    setPage(0);
+    setError("");
+  };
+  const goToPage = (next: number) => {
+    setPage(next);
     setError("");
   };
 
   useEffect(() => {
     let stale = false;
-    fetch(`/api/admin/products?status=${filter}`, { cache: "no-store" })
+    const query = new URLSearchParams({ status: filter, page: String(page) });
+    if (q) query.set("q", q);
+    fetch(`/api/admin/products?${query}`, { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
         const list = await res.json();
-        if (!stale) setProducts(list);
+        if (stale) return;
+        const total = Number(res.headers.get("X-Total-Count") ?? list.length);
+        // 마지막 쪽의 마지막 상품을 지우면 빈 쪽이 된다 — 남아 있는 마지막 쪽으로 옮긴다.
+        if (list.length === 0 && page > 0 && total > 0) {
+          setPage(Math.min(page - 1, Math.ceil(total / PRODUCT_PAGE_SIZE) - 1));
+          return;
+        }
+        setProducts(list);
+        setTotalCount(total);
       })
       .catch(() => {
         if (stale) return;
         setProducts([]);
+        setTotalCount(0);
         setError("상품 목록을 불러오지 못했습니다.");
       });
     return () => {
       stale = true;
     };
-  }, [filter, reloadKey]);
+  }, [filter, q, page, reloadKey]);
 
   const handleDelete = async (id: number) => {
     if (!confirm("이 상품을 삭제하시겠습니까?")) return;
     await fetch(`/api/admin/products/${id}`, { method: "DELETE" });
     load();
   };
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / PRODUCT_PAGE_SIZE));
 
   return (
     <main className="max-w-4xl mx-auto p-8">
@@ -97,6 +125,29 @@ export default function AdminProductsPage() {
           </Button>
         ))}
       </div>
+      <form
+        role="search"
+        className="flex items-center gap-2 mb-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          search(keyword);
+        }}
+      >
+        <Input
+          aria-label="상품 이름 검색"
+          placeholder="상품 이름"
+          value={keyword}
+          onChange={(e) => setKeyword(e.target.value)}
+        />
+        <Button type="submit" variant="secondary">
+          검색
+        </Button>
+        {!error && (
+          <span className="text-sm" style={{ whiteSpace: "nowrap" }}>
+            총 {totalCount.toLocaleString()}건
+          </span>
+        )}
+      </form>
       {error && (
         <p className="text-sm mb-3" style={{ color: "var(--color-danger)" }}>
           {error}
@@ -141,6 +192,24 @@ export default function AdminProductsPage() {
           ))}
         </tbody>
       </Table>
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3 mt-4">
+          <Button type="button" variant="secondary" disabled={page <= 0} onClick={() => goToPage(page - 1)}>
+            이전
+          </Button>
+          <span className="text-sm">
+            {page + 1} / {totalPages}
+          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={page + 1 >= totalPages}
+            onClick={() => goToPage(page + 1)}
+          >
+            다음
+          </Button>
+        </div>
+      )}
 
       <CsvImportModal 
         isOpen={isCsvModalOpen} 
