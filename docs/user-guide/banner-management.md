@@ -5,7 +5,7 @@
 | 대상 | 상품·기획전 담당 직원(메인 페이지 상단 배너를 바꾸는 사람) |
 | 화면 주소 | <https://admin.posselect.com/admin/banners> |
 | 필요한 권한 | 관리자 계정 + 「PRODUCT_MANAGER」 또는 「SYSTEM_ADMIN」 역할 |
-| 최종 확인 | **(미확인) 배포 전 작성** — 자동 테스트와 화면 빌드까지 확인했습니다 |
+| 최종 확인 | 2026-12-22 (운영 버전 `5c24f6f`) — 추가·수정·사용 끄기·삭제를 운영 화면에서 확인. 이미지 올리기는 운영에서 확인하지 않았습니다 |
 | 관련 이슈 | lee-dohyun/gateway#415 |
 
 > 양식: [사용자 설명서 표준](https://github.com/lee-dohyun/architecture/blob/main/docs/USER_GUIDE_STANDARD.md)
