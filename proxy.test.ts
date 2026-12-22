@@ -285,4 +285,19 @@ describe("proxy 미들웨어 (인증 + deny-by-default RBAC)", () => {
       await expectForbidden("/admin/unknown");
     });
   });
+
+  describe("거부 로그", () => {
+    it.each(["/admin/members", "/admin/unregistered-menu"])("%s: 이메일·속성 값 대신 사용자 ID 를 남긴다", async (path) => {
+      vi.mocked(verifyAdminToken).mockResolvedValue({
+        userId: "6f1e12c0-0000-4000-8000-000000000001",
+        email: "staff@posselect.com",
+        roles: [],
+        attributes: { phone_number: "010-1234-5678" },
+      });
+      expect((await proxy(createRequest(path, "valid-token"))).status).toBe(403);
+      const logged = vi.mocked(console.warn).mock.calls.flat().join(" ");
+      expect(logged).toContain("6f1e12c0-0000-4000-8000-000000000001");
+      expect(logged).not.toMatch(/staff@posselect\.com|010-1234-5678/);
+    });
+  });
 });

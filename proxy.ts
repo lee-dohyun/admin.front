@@ -41,15 +41,15 @@ export async function proxy(request: NextRequest) {
   if (!access) {
     console.warn(
       `[RBAC/middleware] 접근 규칙 미정의로 거부 - 속성: { path: "${pathname}", ` +
-        `userEmail: "${claims.email}" }. lib/menu.ts 에 이 경로의 href 또는 apiPrefixes 를 등록해야 합니다.`
+        `userId: "${claims.userId ?? "?"}" }. lib/menu.ts 에 이 경로의 href 또는 apiPrefixes 를 등록해야 합니다.`
     );
     return deny(isApi);
   }
 
   if (!hasPermission(access.requiredRoles, claims.roles, access.requiredAttributes, claims.attributes)) {
     console.warn(
-      `[RBAC/middleware] 권한 거부 - 속성: { path: "${pathname}", userEmail: "${claims.email}", ` +
-        `roles: [${claims.roles.join(",")}], attributes: ${JSON.stringify(claims.attributes || {})} }`
+      `[RBAC/middleware] 권한 거부 - 속성: { path: "${pathname}", userId: "${claims.userId ?? "?"}", ` +
+        `roles: [${claims.roles.join(",")}], attributes: [${Object.keys(claims.attributes ?? {}).join(",")}] }`
     );
     return deny(isApi);
   }
