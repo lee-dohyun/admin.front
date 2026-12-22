@@ -23,7 +23,7 @@ describe("app/error.tsx", () => {
     expect(screen.getByRole("button", { name: "다시 시도" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "관리자 홈" })).toHaveAttribute(
       "href",
-      "/admin/products",
+      "/admin",
     );
   });
 

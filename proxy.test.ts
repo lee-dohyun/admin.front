@@ -80,6 +80,16 @@ describe("proxy 미들웨어 (인증 + deny-by-default RBAC)", () => {
   });
 
   describe("인증 검사", () => {
+    it("토큰이 없으면 /admin 페이지 요청도 /login으로 307 리다이렉트한다", async () => {
+      const res = await proxy(createRequest("/admin"));
+
+      expect(res.status).toBe(307);
+      const location = res.headers.get("location");
+      expect(location).not.toBeNull();
+      expect(new URL(location!).pathname).toBe("/login");
+      expect(verifyAdminToken).not.toHaveBeenCalled();
+    });
+
     it("토큰이 없으면 페이지 요청은 /login으로 307 리다이렉트한다", async () => {
       const res = await proxy(createRequest("/admin/products"));
 
@@ -168,6 +178,7 @@ describe("proxy 미들웨어 (인증 + deny-by-default RBAC)", () => {
       {
         role: "PRODUCT_MANAGER",
         allowed: [
+          "/admin",
           "/admin/products",
           "/api/admin/products",
           "/api/admin/upload",
@@ -186,6 +197,7 @@ describe("proxy 미들웨어 (인증 + deny-by-default RBAC)", () => {
       {
         role: "ORDER_MANAGER",
         allowed: [
+          "/admin",
           "/admin/orders",
           "/api/admin/orders",
           "/admin/orders/claims",
@@ -196,6 +208,7 @@ describe("proxy 미들웨어 (인증 + deny-by-default RBAC)", () => {
       {
         role: "MEMBER_MANAGER",
         allowed: [
+          "/admin",
           "/admin/members",
           "/api/admin/members",
           "/admin/member-grades",
@@ -207,12 +220,13 @@ describe("proxy 미들웨어 (인증 + deny-by-default RBAC)", () => {
       },
       {
         role: "PARTNER",
-        allowed: ["/admin/sellers", "/api/admin/sellers"],
+        allowed: ["/admin", "/admin/sellers", "/api/admin/sellers"],
         denied: ["/admin/products", "/api/admin/products"],
       },
       {
         role: "SYSTEM_ADMIN",
         allowed: [
+          "/admin",
           "/admin/products",
           "/api/admin/products",
           "/api/admin/upload",
@@ -260,11 +274,15 @@ describe("proxy 미들웨어 (인증 + deny-by-default RBAC)", () => {
       }
     }
 
-    it("역할이 없는 인증 사용자는 정의된 경로도 403으로 차단한다", async () => {
+    it("역할이 없는 인증 사용자는 /admin은 통과하고 역할이 필요한 경로는 403으로 차단한다", async () => {
       mockAuthenticatedRoles([]);
+
+      const homeRes = await proxy(createRequest("/admin", "valid-token"));
+      expect(homeRes.status).toBe(200);
 
       await expectForbidden("/admin/products");
       await expectForbidden("/api/admin/products");
+      await expectForbidden("/admin/unknown");
     });
   });
 });
