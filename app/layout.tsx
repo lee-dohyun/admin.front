@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { cookies } from "next/headers";
-import { Nav } from "@posselect/ui";
 import { verifyAdminToken } from "@/lib/auth";
+import { getStaffRoleLabels, loadDashboardData } from "@/lib/dashboard";
 import { adminMenus, filterMenus } from "@/lib/menu";
+import { AdminChrome } from "@/components/AdminChrome";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -44,28 +44,39 @@ export default async function RootLayout({
   const cookieStore = await cookies();
   const token = cookieStore.get("ADMIN_ACCESS_TOKEN")?.value;
   const claims = token ? await verifyAdminToken(token) : null;
+  const initialCollapsed = cookieStore.get("admin_nav_collapsed")?.value === "1";
+
   // 미인증 상태(/login 등)에서는 requiredRoles: []인 「운영 홈」 메뉴도 노출하지 않는다(admin.front#107).
   const permittedMenus = claims
     ? filterMenus(adminMenus, claims.roles, claims.attributes)
     : [];
 
+  const queueCounts: Record<string, number> = {};
+  if (claims && token) {
+    const widgets = await loadDashboardData(claims.roles, claims.attributes, token);
+    for (const widget of widgets) {
+      if (widget.result.status === "ok") {
+        queueCounts[widget.id] = widget.result.count;
+      }
+    }
+  }
+
+  const displayName = claims ? (claims.name ?? claims.email) : null;
+  const roleLabels = claims ? getStaffRoleLabels(claims.roles) : [];
+
   return (
     <html lang="ko">
       <body>
-        <div
-          className="max-w-5xl mx-auto"
-          style={{ borderBottom: "1px solid var(--color-divider)" }}
+        <AdminChrome
+          permittedMenus={permittedMenus}
+          queueCounts={queueCounts}
+          initialCollapsed={initialCollapsed}
+          displayName={displayName}
+          roleLabels={roleLabels}
+          authenticated={claims !== null}
         >
-          <Nav brand="관리자">
-            {permittedMenus.map((menu) => (
-              <Link key={menu.href} href={menu.href}>
-                {menu.title}
-              </Link>
-            ))}
-            <a href="/api/logout">로그아웃</a>
-          </Nav>
-        </div>
-        {children}
+          {children}
+        </AdminChrome>
       </body>
     </html>
   );

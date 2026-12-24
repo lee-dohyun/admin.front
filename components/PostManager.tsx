@@ -116,7 +116,7 @@ export default function PostManager({ kind }: { kind: PostKind }) {
   const set = (patch: Partial<PostForm>) => setForm((f) => f && { ...f, ...patch });
 
   return (
-    <main className="max-w-5xl mx-auto p-8">
+    <div className="max-w-5xl mx-auto p-8">
       <div className="flex items-baseline justify-between mb-4 flex-wrap gap-2">
         <h1 className="text-2xl font-bold">{config.pageTitle}</h1>
         <a href={config.publicUrl} target="_blank" rel="noopener" className="text-sm underline">
@@ -230,6 +230,6 @@ export default function PostManager({ kind }: { kind: PostKind }) {
           </Table>
         </div>
       )}
-    </main>
+    </div>
   );
 }

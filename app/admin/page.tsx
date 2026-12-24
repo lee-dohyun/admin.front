@@ -91,7 +91,7 @@ export default async function AdminHomePage() {
   const displayName = claims.name ?? claims.email;
 
   return (
-    <main className="max-w-5xl mx-auto px-4 py-6 sm:px-6 sm:py-8">
+    <div className="max-w-5xl mx-auto px-4 py-6 sm:px-6 sm:py-8">
       <header className="mb-6 pb-4" style={{ borderBottom: "1px solid var(--color-divider)" }}>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
           <h1 className="text-2xl font-bold m-0">운영 홈</h1>
@@ -192,7 +192,7 @@ export default async function AdminHomePage() {
           )}
         </>
       )}
-    </main>
+    </div>
   );
 }
 

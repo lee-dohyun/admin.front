@@ -83,7 +83,7 @@ export default function AdminAuditLogsPage() {
   const totalPages = Math.max(1, Math.ceil((data?.totalCount ?? 0) / DEFAULT_PAGE_SIZE));
 
   return (
-    <main className="max-w-6xl mx-auto p-6">
+    <div className="max-w-6xl mx-auto p-6">
       <div className="flex items-baseline justify-between mb-4 flex-wrap gap-2">
         <h1 className="text-2xl font-bold">감사 기록</h1>
         {!loading && data && <span className="text-sm">총 {data.totalCount.toLocaleString()}건</span>}
@@ -218,6 +218,6 @@ export default function AdminAuditLogsPage() {
           </Button>
         </div>
       )}
-    </main>
+    </div>
   );
 }

@@ -1,8 +1,65 @@
 export type Role = string;
 
+/**
+ * 사이드바 메뉴에 표시할 아이콘 식별자.
+ *
+ * `lib/menu.ts`는 `proxy.ts`에서도 import되므로 React/SVG를 직접 넣지 않고
+ * 문자열 키만 두고 실제 SVG는 `components/AdminChrome.tsx`에서 매핑한다.
+ */
+export type AdminMenuIconKey =
+  | "home"
+  | "orders"
+  | "claims"
+  | "products"
+  | "submissions"
+  | "categories"
+  | "reviews"
+  | "sellers"
+  | "businessInquiries"
+  | "members"
+  | "memberGrades"
+  | "inquiries"
+  | "banners"
+  | "notices"
+  | "faqs"
+  | "auditLogs";
+
+export interface AdminNavGroupItem {
+  title: string;
+  href: string;
+  exact?: boolean;
+  iconKey: AdminMenuIconKey;
+  count?: number;
+}
+
+export interface AdminNavGroup {
+  title?: string;
+  items: AdminNavGroupItem[];
+}
+
+/**
+ * 왼쪽 메뉴의 업무 묶음 표시 순서(스토리북 `adminFixtures.tsx` 기준).
+ * `undefined`는 묶음 제목 없이 맨 위에 두는 항목(`운영 홈`)이다.
+ */
+export const ADMIN_SECTION_ORDER: readonly (string | undefined)[] = [
+  undefined,
+  "주문",
+  "상품",
+  "판매자",
+  "회원·고객지원",
+  "콘텐츠",
+  "시스템",
+];
+
 export interface MenuItem {
   title: string;
   href: string;
+  /** 표시 전용 메타데이터: 사이드바 업무 묶음 이름. 권한 판정에는 쓰지 않는다. */
+  section?: string;
+  /** 표시 전용 메타데이터: 사이드바 아이콘 키. 권한 판정에는 쓰지 않는다. */
+  iconKey?: AdminMenuIconKey;
+  /** 표시 전용 메타데이터: 대기 건수 배지에 연결할 `DASHBOARD_WIDGETS` ID. */
+  queueWidgetId?: string;
   /**
    * `true`면 `pathname === href`일 때만 매칭하고 하위 경로 접두사 매칭을 막는다.
    *
@@ -39,12 +96,15 @@ export const adminMenus: MenuItem[] = [
     // `apiPrefixes`를 두지 않아 기존 하위 API의 역할 제한은 그대로 유지된다.
     title: "운영 홈",
     href: "/admin",
+    iconKey: "home",
     exactMatch: true,
     requiredRoles: [],
   },
   {
     title: "상품 관리",
     href: "/admin/products",
+    section: "상품",
+    iconKey: "products",
     apiPrefixes: ["/api/admin/products", "/api/admin/upload"],
     requiredRoles: ["PRODUCT_MANAGER", "SYSTEM_ADMIN"],
   },
@@ -53,6 +113,9 @@ export const adminMenus: MenuItem[] = [
     // product.api AdminAuthInterceptor 도 /api/submissions 에 PRODUCT_MANAGER 를 요구한다 — 한쪽만 고치면 판정이 갈린다.
     title: "상품 검수",
     href: "/admin/submissions",
+    section: "상품",
+    iconKey: "submissions",
+    queueWidgetId: "pending-submissions",
     apiPrefixes: ["/api/admin/submissions"],
     requiredRoles: ["PRODUCT_MANAGER", "SYSTEM_ADMIN"],
   },
@@ -61,6 +124,9 @@ export const adminMenus: MenuItem[] = [
     // (외부 파트너 계정이 아니다 — Glossary §8-1). product.api AdminAuthInterceptor 도 /api/sellers 에 PARTNER 를 요구한다.
     title: "판매자 관리",
     href: "/admin/sellers",
+    section: "판매자",
+    iconKey: "sellers",
+    queueWidgetId: "pending-sellers",
     apiPrefixes: ["/api/admin/sellers"],
     requiredRoles: ["PARTNER", "SYSTEM_ADMIN"],
   },
@@ -69,12 +135,16 @@ export const adminMenus: MenuItem[] = [
     // auth.api AdminAuthInterceptor 도 /api/admin/business-inquiries 에 같은 두 역할을 요구한다.
     title: "입점·광고 문의",
     href: "/admin/business-inquiries",
+    section: "판매자",
+    iconKey: "businessInquiries",
     apiPrefixes: ["/api/admin/business-inquiries"],
     requiredRoles: ["PARTNER", "SYSTEM_ADMIN"],
   },
   {
     title: "카테고리 관리",
     href: "/admin/categories",
+    section: "상품",
+    iconKey: "categories",
     apiPrefixes: ["/api/admin/categories"],
     requiredRoles: ["PRODUCT_MANAGER", "SYSTEM_ADMIN"],
   },
@@ -83,6 +153,9 @@ export const adminMenus: MenuItem[] = [
     // product.api AdminAuthInterceptor 도 /api/admin/reviews 에 PRODUCT_MANAGER 를 요구한다.
     title: "리뷰 관리",
     href: "/admin/reviews",
+    section: "상품",
+    iconKey: "reviews",
+    queueWidgetId: "reported-reviews",
     apiPrefixes: ["/api/admin/reviews"],
     requiredRoles: ["PRODUCT_MANAGER", "SYSTEM_ADMIN"],
   },
@@ -91,12 +164,17 @@ export const adminMenus: MenuItem[] = [
     // product.api AdminAuthInterceptor 도 /api/admin/banners 에 조회까지 PRODUCT_MANAGER 를 요구한다.
     title: "배너 관리",
     href: "/admin/banners",
+    section: "콘텐츠",
+    iconKey: "banners",
     apiPrefixes: ["/api/admin/banners"],
     requiredRoles: ["PRODUCT_MANAGER", "SYSTEM_ADMIN"],
   },
   {
     title: "주문 관리",
     href: "/admin/orders",
+    section: "주문",
+    iconKey: "orders",
+    queueWidgetId: "pending-orders",
     apiPrefixes: ["/api/admin/orders"],
     requiredRoles: ["ORDER_MANAGER", "SYSTEM_ADMIN"],
     children: [
@@ -104,6 +182,9 @@ export const adminMenus: MenuItem[] = [
         // 고객 취소·반품 신청 검토(gateway#320). 승인이 곧 환불이라 주문 관리와 같은 역할만 연다.
         title: "취소·반품 신청",
         href: "/admin/orders/claims",
+        section: "주문",
+        iconKey: "claims",
+        queueWidgetId: "pending-claims",
         apiPrefixes: ["/api/admin/orders/claims"],
         requiredRoles: ["ORDER_MANAGER", "SYSTEM_ADMIN"],
       },
@@ -114,6 +195,8 @@ export const adminMenus: MenuItem[] = [
     // auth.api 의 AdminAuthInterceptor 도 같은 두 역할을 요구한다 — 한쪽만 고치면 판정이 갈린다.
     title: "회원 관리",
     href: "/admin/members",
+    section: "회원·고객지원",
+    iconKey: "members",
     apiPrefixes: ["/api/admin/members"],
     requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
   },
@@ -123,6 +206,8 @@ export const adminMenus: MenuItem[] = [
     // auth.api AdminAuthInterceptor 도 /api/admin/member-grades 에 같은 두 역할을 요구한다.
     title: "등급 관리",
     href: "/admin/member-grades",
+    section: "회원·고객지원",
+    iconKey: "memberGrades",
     apiPrefixes: ["/api/admin/member-grades"],
     requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
   },
@@ -131,6 +216,9 @@ export const adminMenus: MenuItem[] = [
     // auth.api AdminAuthInterceptor 도 /api/admin/inquiries 에 MEMBER_MANAGER / SYSTEM_ADMIN 을 요구한다.
     title: "1:1 문의 관리",
     href: "/admin/inquiries",
+    section: "회원·고객지원",
+    iconKey: "inquiries",
+    queueWidgetId: "open-inquiries",
     apiPrefixes: ["/api/admin/inquiries"],
     requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
   },
@@ -139,6 +227,8 @@ export const adminMenus: MenuItem[] = [
     // auth.api·product.api·order.api 도 /api/admin/audit-logs 에 SYSTEM_ADMIN 만 허용한다.
     title: "감사 기록",
     href: "/admin/audit-logs",
+    section: "시스템",
+    iconKey: "auditLogs",
     apiPrefixes: ["/api/admin/audit-logs"],
     requiredRoles: ["SYSTEM_ADMIN"],
   },
@@ -147,12 +237,16 @@ export const adminMenus: MenuItem[] = [
     // auth.api AdminAuthInterceptor 도 /api/admin/notices, /api/admin/faqs 에 같은 두 역할을 요구한다.
     title: "공지사항 관리",
     href: "/admin/notices",
+    section: "콘텐츠",
+    iconKey: "notices",
     apiPrefixes: ["/api/admin/notices"],
     requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
   },
   {
     title: "FAQ 관리",
     href: "/admin/faqs",
+    section: "콘텐츠",
+    iconKey: "faqs",
     apiPrefixes: ["/api/admin/faqs"],
     requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
   },
@@ -262,4 +356,67 @@ export function filterMenus(
       }
       return menu;
     });
+}
+
+function flattenMenus(menus: MenuItem[]): MenuItem[] {
+  const result: MenuItem[] = [];
+  for (const menu of menus) {
+    result.push(menu);
+    if (menu.children && menu.children.length > 0) {
+      result.push(...flattenMenus(menu.children));
+    }
+  }
+  return result;
+}
+
+function toAdminNavGroupItem(
+  menu: MenuItem,
+  queueCounts: Record<string, number>
+): AdminNavGroupItem {
+  const widgetId = menu.queueWidgetId;
+  const rawCount =
+    widgetId && Object.hasOwn(queueCounts, widgetId)
+      ? queueCounts[widgetId]
+      : undefined;
+  const count =
+    typeof rawCount === "number" && Number.isFinite(rawCount) && rawCount > 0
+      ? rawCount
+      : undefined;
+
+  return {
+    title: menu.title,
+    href: menu.href,
+    exact: menu.exactMatch || undefined,
+    iconKey: menu.iconKey ?? "home",
+    count,
+  };
+}
+
+/**
+ * [사이드바 메뉴 묶음 생성]
+ * 권한으로 걸러진 `MenuItem` 목록을 업무 묶음(`ADMIN_SECTION_ORDER`) 순으로 정리한다.
+ *
+ * 자식 메뉴(`취소·반품 신청` 등)는 RBAC 트리를 건드리지 않고 여기서만 평탄화해
+ * 왼쪽 메뉴에 나란히 노출한다. 빈 묶음은 제외하고, `queueCounts`에 없는 항목(조회 실패
+ * 또는 미지원)은 숫자를 비워 실패를 0건으로 오인하지 않게 한다.
+ */
+export function buildAdminNavSections(
+  menus: MenuItem[],
+  queueCounts: Record<string, number> = {}
+): AdminNavGroup[] {
+  const groups = new Map<string | undefined, AdminNavGroupItem[]>();
+
+  for (const menu of flattenMenus(menus)) {
+    const item = toAdminNavGroupItem(menu, queueCounts);
+    const list = groups.get(menu.section) ?? [];
+    list.push(item);
+    groups.set(menu.section, list);
+  }
+
+  const extraKeys = [...groups.keys()].filter(
+    (key) => !ADMIN_SECTION_ORDER.includes(key)
+  );
+  return [...ADMIN_SECTION_ORDER, ...extraKeys]
+    .map((key) => ({ title: key, items: groups.get(key) ?? [] }))
+    .filter((section) => section.items.length > 0);
 }

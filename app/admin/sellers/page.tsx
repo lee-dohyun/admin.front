@@ -80,7 +80,7 @@ export default function SellersPage() {
   );
 
   return (
-    <main className="max-w-5xl mx-auto p-6">
+    <div className="max-w-5xl mx-auto p-6">
       <div className="flex justify-between items-center mb-4">
         <h1 className="text-2xl font-bold">판매자 관리</h1>
         <Button type="button" variant="primary" onClick={() => setCreating((v) => !v)}>
@@ -150,6 +150,6 @@ export default function SellersPage() {
           </Table>
         </div>
       )}
-    </main>
+    </div>
   );
 }

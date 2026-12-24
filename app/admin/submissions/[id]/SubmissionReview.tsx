@@ -113,8 +113,8 @@ export default function SubmissionReview({ id }: { id: number }) {
     }
   };
 
-  if (error) return <main className="max-w-4xl mx-auto p-6"><p role="alert">{error}</p></main>;
-  if (!data) return <main className="max-w-4xl mx-auto p-6">불러오는 중...</main>;
+  if (error) return <div className="max-w-4xl mx-auto p-6"><p role="alert">{error}</p></div>;
+  if (!data) return <div className="max-w-4xl mx-auto p-6">불러오는 중...</div>;
 
   const { submission: s, product: p, attributes, requirement } = data;
   const values = new Map(attributes.map((a) => [a.code, a.value ?? ""]));
@@ -123,7 +123,7 @@ export default function SubmissionReview({ id }: { id: number }) {
   const decidable = canDecide(s.status);
 
   return (
-    <main className="max-w-4xl mx-auto p-6 flex flex-col gap-6">
+    <div className="max-w-4xl mx-auto p-6 flex flex-col gap-6">
       <div>
         <Link href="/admin/submissions" className="text-sm">← 검수 목록</Link>
         <div className="flex items-center gap-2 mt-2 flex-wrap">
@@ -230,6 +230,6 @@ export default function SubmissionReview({ id }: { id: number }) {
           {message.text}
         </p>
       )}
-    </main>
+    </div>
   );
 }
