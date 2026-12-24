@@ -54,13 +54,13 @@ export async function proxy(request: NextRequest) {
   if (!claims || !token) {
     const res = isApi
       ? NextResponse.json({ error: "unauthorized" }, { status: 401 })
-      : new NextResponse(null, {
-          status: 307,
-          headers: {
-            // gateway#283 — request.url 이 컨테이너 주소(localhost:3000)이므로 상대 경로 Location 을 쓴다.
-            Location: `/login?next=${encodeURIComponent(pathname + search)}`,
-          },
-        });
+      : // Next.js 16 미들웨어 어댑터(adapter.js)는 Location 을 `new NextURL(redirect)` 로 파싱해
+        // 상대 경로를 넘기면 ERR_INVALID_URL 로 500 이 난다. request.url 기준으로 절대 URL 을
+        // 만들면 같은 host 인 경우 어댑터가 응답 헤더를 자동으로 상대 경로(`/login?next=...`)로 바꾼다.
+        // (반대로 route handler 인 app/api/logout 은 어댑터를 거치지 않아 상대 경로를 직접 써야 한다, gateway#283.)
+        NextResponse.redirect(
+          new URL(`/login?next=${encodeURIComponent(pathname + search)}`, request.url),
+        );
     clearSessionCookies(res);
     return res;
   }

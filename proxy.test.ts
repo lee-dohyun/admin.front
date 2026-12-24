@@ -88,19 +88,21 @@ describe("proxy 미들웨어 (인증 + refresh 갱신 + deny-by-default RBAC)", 
   });
 
   describe("인증 검사", () => {
-    it("토큰이 없으면 /admin 페이지 요청도 /login?next=... 로 상대 경로 307 리다이렉트한다", async () => {
+    it("토큰이 없으면 /admin 페이지 요청도 /login?next=... 로 307 리다이렉트한다", async () => {
       const res = await proxy(createRequest("/admin"));
 
       expect(res.status).toBe(307);
-      expect(res.headers.get("location")).toBe("/login?next=%2Fadmin");
+      const location = new URL(res.headers.get("location")!);
+      expect(location.pathname + location.search).toBe("/login?next=%2Fadmin");
       expect(verifyAdminToken).not.toHaveBeenCalled();
     });
 
-    it("토큰이 없으면 페이지 요청은 쿼리를 포함한 /login?next=... 로 상대 경로 307 리다이렉트한다", async () => {
+    it("토큰이 없으면 페이지 요청은 쿼리를 포함한 /login?next=... 로 307 리다이렉트한다", async () => {
       const res = await proxy(createRequest("/admin/products?page=2"));
 
       expect(res.status).toBe(307);
-      expect(res.headers.get("location")).toBe("/login?next=%2Fadmin%2Fproducts%3Fpage%3D2");
+      const location = new URL(res.headers.get("location")!);
+      expect(location.pathname + location.search).toBe("/login?next=%2Fadmin%2Fproducts%3Fpage%3D2");
       expect(verifyAdminToken).not.toHaveBeenCalled();
     });
 
@@ -115,14 +117,15 @@ describe("proxy 미들웨어 (인증 + refresh 갱신 + deny-by-default RBAC)", 
       expect(verifyAdminToken).not.toHaveBeenCalled();
     });
 
-    it("토큰 검증이 실패하면(null) 페이지는 상대 경로 /login?next=... 로 307 리다이렉트한다", async () => {
+    it("토큰 검증이 실패하면(null) 페이지는 /login?next=... 로 307 리다이렉트한다", async () => {
       vi.mocked(verifyAdminToken).mockResolvedValue(null);
 
       const res = await proxy(createRequest("/admin/products", "invalid-token"));
 
       expect(verifyAdminToken).toHaveBeenCalledWith("invalid-token");
       expect(res.status).toBe(307);
-      expect(res.headers.get("location")).toBe("/login?next=%2Fadmin%2Fproducts");
+      const location = new URL(res.headers.get("location")!);
+      expect(location.pathname + location.search).toBe("/login?next=%2Fadmin%2Fproducts");
     });
 
     it("토큰 검증이 실패하면(null) API는 401 unauthorized JSON을 반환한다", async () => {
@@ -236,7 +239,8 @@ describe("proxy 미들웨어 (인증 + refresh 갱신 + deny-by-default RBAC)", 
         createRequest("/admin/products", "expired", { refreshToken: "revoked-rt" }),
       );
       expect(pageRes.status).toBe(307);
-      expect(pageRes.headers.get("location")).toBe("/login?next=%2Fadmin%2Fproducts");
+      const pageLocation = new URL(pageRes.headers.get("location")!);
+      expect(pageLocation.pathname + pageLocation.search).toBe("/login?next=%2Fadmin%2Fproducts");
       expect(pageRes.headers.getSetCookie().join("\n")).toMatch(/ADMIN_ACCESS_TOKEN=;/);
       expect(pageRes.headers.getSetCookie().join("\n")).toMatch(/ADMIN_REFRESH_TOKEN=;/);
 
