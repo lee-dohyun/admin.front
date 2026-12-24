@@ -103,7 +103,7 @@ export default function AdminProductsPage() {
         <h1 className="text-2xl font-bold">상품 관리</h1>
         <div className="flex gap-2">
           <button 
-            className="btn btn-ghost border border-[var(--color-border)]"
+            className="btn btn-ghost border border-[var(--color-divider)]"
             onClick={() => setIsCsvModalOpen(true)}
           >
             CSV 대량 등록
