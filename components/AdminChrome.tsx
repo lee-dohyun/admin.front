@@ -38,6 +38,8 @@ const MENU_ICON_PATHS: Record<AdminMenuIconKey, string> = {
   notices: "M3 11v3l4 .5L18 19V5L7 10.5zM7 14.5V20h3v-4",
   faqs: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17v.01",
   auditLogs: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2",
+  guides:
+    "M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z",
 };
 
 const COLLAPSE_COOKIE_NAME = "admin_nav_collapsed";

@@ -511,18 +511,22 @@ describe("buildAdminNavSections (admin.front#121)", () => {
       "/admin/notices",
       "/admin/faqs",
     ]);
-    expect(sections[6].items.map((i) => i.href)).toEqual(["/admin/audit-logs"]);
+    expect(sections[6].items.map((i) => i.href)).toEqual([
+      "/admin/audit-logs",
+      "/admin/guides",
+    ]);
   });
 
   it("역할별로 권한이 없는 메뉴와 빈 묶음은 사이드바에서 제외한다", () => {
     const orderMenus = filterMenus(adminMenus, ["ORDER_MANAGER"]);
     const orderSections = buildAdminNavSections(orderMenus);
 
-    expect(orderSections.map((s) => s.title)).toEqual([undefined, "주문"]);
+    expect(orderSections.map((s) => s.title)).toEqual([undefined, "주문", "시스템"]);
     expect(orderSections[1].items.map((i) => i.title)).toEqual([
       "주문 관리",
       "취소·반품 신청",
     ]);
+    expect(orderSections[2].items.map((i) => i.title)).toEqual(["사용 설명서"]);
   });
 
   it("queueCounts에 양수 값이 있는 항목만 count를 채우고, 누락(조회 실패)·0건은 비운다", () => {
@@ -558,5 +562,30 @@ describe("buildAdminNavSections (admin.front#121)", () => {
         [...item.requiredRoles].sort()
       );
     }
+  });
+});
+
+describe("사용 설명서(/admin/guides, gateway#439) 접근 규칙", () => {
+  it("목록·상세 경로가 매칭되고 인증된 모든 staff 역할에 허용된다", () => {
+    for (const path of ["/admin/guides", "/admin/guides/product-review"]) {
+      const access = resolveAccess(adminMenus, path);
+      expect(access?.title).toBe("사용 설명서");
+      expect(access?.requiredRoles).toEqual([]);
+      expect(access?.apiPrefixes).toBeUndefined();
+      for (const roles of [
+        ["ORDER_MANAGER"],
+        ["MEMBER_MANAGER"],
+        ["PARTNER"],
+        ["PRODUCT_MANAGER"],
+        ["SYSTEM_ADMIN"],
+        [],
+      ]) {
+        expect(hasPermission(access!.requiredRoles, roles)).toBe(true);
+      }
+    }
+  });
+
+  it("이름이 비슷할 뿐인 경로는 규칙을 물려받지 않는다", () => {
+    expect(resolveAccess(adminMenus, "/admin/guides-secret")).toBeUndefined();
   });
 });

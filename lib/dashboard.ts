@@ -242,10 +242,12 @@ export function getPermittedWidgets(
   );
 }
 
+const NON_OPERATIONAL_HREFS = new Set(["/admin", "/admin/guides"]);
+
 function flattenQuickLinks(menus: MenuItem[]): QuickLinkItem[] {
   const result: QuickLinkItem[] = [];
   for (const menu of menus) {
-    if (menu.href !== "/admin") {
+    if (!NON_OPERATIONAL_HREFS.has(menu.href)) {
       result.push({
         title: menu.title,
         href: menu.href,
