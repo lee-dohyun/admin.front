@@ -156,7 +156,7 @@ export default function AdminMembersPage() {
   return (
     <main className="max-w-6xl mx-auto p-8">
       <h1 className="text-2xl font-bold mb-2">회원 관리</h1>
-      <p style={{ color: "var(--color-text-muted)", marginBottom: 24, fontSize: 14 }}>
+      <p style={{ color: "var(--color-neutral-600)", marginBottom: 24, fontSize: 14 }}>
         삭제하면 회원의 개인정보(배송지·연락처·인증 이력)와 Keycloak 계정이 파기됩니다.
         <strong> 주문 이력은 법정 보존기간 때문에 남습니다.</strong>
       </p>
@@ -294,7 +294,7 @@ export default function AdminMembersPage() {
               <strong>{deleteTarget.email ?? deleteTarget.keycloakUserId}</strong> 회원의 개인정보를
               파기하고 Keycloak 계정을 삭제합니다. <strong>되돌릴 수 없습니다.</strong>
             </p>
-            <p style={{ marginBottom: 12, fontSize: 13, color: "var(--color-text-muted)" }}>
+            <p style={{ marginBottom: 12, fontSize: 13, color: "var(--color-neutral-600)" }}>
               주문 이력은 전자상거래법상 보존 대상이라 삭제되지 않습니다.
             </p>
             <p style={{ marginBottom: 8, fontSize: 13 }}>

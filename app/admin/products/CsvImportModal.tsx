@@ -110,12 +110,12 @@ export default function CsvImportModal({ isOpen, onClose, onSuccess }: CsvImport
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-      <div className="bg-[var(--color-bg)] p-6 rounded-lg shadow-xl w-full max-w-lg border border-[var(--color-border)]">
+      <div className="bg-[var(--color-bg)] p-6 rounded-lg shadow-xl w-full max-w-lg border border-[var(--color-divider)]">
         <h2 className="text-xl font-bold mb-4 text-[var(--color-text)]">CSV 대량 등록</h2>
         
-        <div className="mb-4 text-sm text-[var(--color-text-muted)]">
+        <div className="mb-4 text-sm text-[var(--color-neutral-600)]">
           <p>CSV 파일 첫 줄에는 다음 헤더가 포함되어야 합니다:</p>
-          <code className="block mt-2 p-2 bg-[var(--color-bg-alt)] rounded">
+          <code className="block mt-2 p-2 bg-[var(--color-surface)] rounded">
             categoryId, name, description, price, stockQuantity, imageUrls
           </code>
           <p className="mt-2">* imageUrls는 콤마(,)로 구분된 여러 URL을 입력할 수 있습니다.</p>
@@ -127,7 +127,7 @@ export default function CsvImportModal({ isOpen, onClose, onSuccess }: CsvImport
             accept=".csv" 
             onChange={handleFileChange}
             disabled={isProcessing}
-            className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-[var(--color-primary)] file:text-white hover:file:opacity-90"
+            className="block w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-[var(--color-accent)] file:text-white hover:file:opacity-90"
           />
         </div>
 
@@ -136,9 +136,9 @@ export default function CsvImportModal({ isOpen, onClose, onSuccess }: CsvImport
             <div className="text-sm mb-1 text-[var(--color-text)]">
               진행 상태: {progress.current} / {progress.total}
             </div>
-            <div className="w-full bg-[var(--color-bg-alt)] rounded-full h-2.5">
+            <div className="w-full bg-[var(--color-surface)] rounded-full h-2.5">
               <div 
-                className="bg-[var(--color-primary)] h-2.5 rounded-full transition-all duration-300" 
+                className="bg-[var(--color-accent)] h-2.5 rounded-full transition-all duration-300" 
                 style={{ width: `${progress.total > 0 ? (progress.current / progress.total) * 100 : 0}%` }}
               ></div>
             </div>

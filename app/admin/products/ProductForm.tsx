@@ -273,7 +273,7 @@ export default function ProductForm({ productId }: { productId?: number }) {
             multiple
             onChange={handleFileUpload}
             disabled={uploading}
-            className="text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-[var(--color-primary)] file:text-white hover:file:opacity-90"
+            className="text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-[var(--color-accent)] file:text-white hover:file:opacity-90"
           />
           {uploading && <span className="text-sm text-gray-500">이미지 업로드 중...</span>}
           <Textarea
