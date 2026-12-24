@@ -2,13 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 import { AUTH_API_URL, ORDER_API_URL, PRODUCT_API_URL } from "./backend";
 import {
   DASHBOARD_WIDGETS,
+  RECENT_ORDERS_REQUIRED_ROLES,
+  canViewRecentOrders,
   getPermittedWidgets,
   getQuickLinks,
   getStaffRoleLabels,
   loadDashboardData,
+  loadRecentOrders,
   parseArrayLength,
   parseOrderPageTotal,
+  parseRecentOrders,
   parseTotalCountHeader,
+  toAdminWorkItems,
 } from "./dashboard";
 import { adminMenus, resolveAccess } from "./menu";
 
@@ -230,6 +235,140 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
 
       expect(widgets).toEqual([]);
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("최근 주문 조회 및 AdminWorkQueue 변환 (admin.front#122)", () => {
+    const sampleOrder = (id: number) => ({
+      id,
+      customerEmail: `user${id}@example.com`,
+      ordererName: `주문자${id}`,
+      ordererPhone: "010-0000-0000",
+      status: "PAID",
+      totalPrice: 10000 * id,
+      itemCount: 1,
+      createdAt: "2026-12-22T05:32:00",
+    });
+
+    it("RECENT_ORDERS_REQUIRED_ROLES는 /admin/orders 메뉴 규칙과 일치한다", () => {
+      const menuRule = resolveAccess(adminMenus, "/admin/orders");
+      expect(menuRule).toBeDefined();
+      expect(RECENT_ORDERS_REQUIRED_ROLES).toEqual(menuRule!.requiredRoles);
+    });
+
+    it("canViewRecentOrders는 ORDER_MANAGER와 SYSTEM_ADMIN만 허용한다", () => {
+      expect(canViewRecentOrders(["ORDER_MANAGER"])).toBe(true);
+      expect(canViewRecentOrders(["SYSTEM_ADMIN"])).toBe(true);
+      expect(canViewRecentOrders(["PRODUCT_MANAGER"])).toBe(false);
+      expect(canViewRecentOrders(["MEMBER_MANAGER"])).toBe(false);
+      expect(canViewRecentOrders(["PARTNER"])).toBe(false);
+      expect(canViewRecentOrders([])).toBe(false);
+      expect(canViewRecentOrders(undefined)).toBe(false);
+    });
+
+    it("parseRecentOrders는 페이지 객체·배열에서 최대 5건만 추출하고 잘못된 형식은 null을 반환한다", () => {
+      const sixOrders = [1, 2, 3, 4, 5, 6].map(sampleOrder);
+      expect(
+        parseRecentOrders({ content: sixOrders, page: 0, size: 5, totalElements: 6, totalPages: 2 }),
+      ).toHaveLength(5);
+      expect(parseRecentOrders(sixOrders)).toHaveLength(5);
+      expect(parseRecentOrders({ content: [] })).toEqual([]);
+      expect(parseRecentOrders({ items: [] })).toBeNull();
+      expect(parseRecentOrders({ content: [{ notOrder: true }] })).toBeNull();
+      expect(parseRecentOrders(null)).toBeNull();
+    });
+
+    it("loadRecentOrders는 권한이 없으면 API를 호출하지 않고 null을 반환한다", async () => {
+      const fetchMock = vi.fn() as unknown as typeof fetch;
+      const result = await loadRecentOrders(["PRODUCT_MANAGER"], undefined, "staff-jwt", fetchMock);
+
+      expect(result).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("loadRecentOrders는 ORDER_MANAGER일 때 /api/orders?page=0&size=5를 Bearer 헤더와 no-store로 호출한다", async () => {
+      const orders = [sampleOrder(1048), sampleOrder(1047)];
+      const fetchMock = vi.fn(async () =>
+        new Response(
+          JSON.stringify({ content: orders, page: 0, size: 5, totalElements: 2, totalPages: 1 }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      ) as unknown as typeof fetch;
+
+      const result = await loadRecentOrders(["ORDER_MANAGER"], undefined, "staff-jwt", fetchMock);
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = vi.mocked(fetchMock).mock.calls[0];
+      expect(String(url)).toBe(`${ORDER_API_URL}/api/orders?page=0&size=5`);
+      expect(init?.cache).toBe("no-store");
+      expect((init?.headers as Record<string, string>)?.Authorization).toBe("Bearer staff-jwt");
+      expect(result).toEqual({ status: "ok", orders });
+    });
+
+    it("loadRecentOrders는 HTTP 오류·네트워크 오류·비정상 JSON을 빈 목록으로 바꾸지 않고 error로 반환한다", async () => {
+      const errorFetch = vi.fn(async () => new Response("fail", { status: 500 })) as unknown as typeof fetch;
+      expect(await loadRecentOrders(["SYSTEM_ADMIN"], undefined, "staff-jwt", errorFetch)).toEqual({
+        status: "error",
+      });
+
+      const throwFetch = vi.fn(async () => {
+        throw new Error("ECONNREFUSED");
+      }) as unknown as typeof fetch;
+      expect(await loadRecentOrders(["SYSTEM_ADMIN"], undefined, "staff-jwt", throwFetch)).toEqual({
+        status: "error",
+      });
+
+      const badBodyFetch = vi.fn(async () =>
+        new Response(JSON.stringify({ unexpected: true }), { status: 200 }),
+      ) as unknown as typeof fetch;
+      expect(await loadRecentOrders(["SYSTEM_ADMIN"], undefined, "staff-jwt", badBodyFetch)).toEqual({
+        status: "error",
+      });
+    });
+
+    it("toAdminWorkItems는 queue 위젯만 변환하고 total 위젯은 제외하며 조회 실패는 null로 유지한다", () => {
+      const items = toAdminWorkItems([
+        {
+          ...DASHBOARD_WIDGETS.find((w) => w.id === "pending-orders")!,
+          result: { status: "ok", count: 4 },
+        },
+        {
+          ...DASHBOARD_WIDGETS.find((w) => w.id === "pending-claims")!,
+          result: { status: "error" },
+        },
+        {
+          ...DASHBOARD_WIDGETS.find((w) => w.id === "open-inquiries")!,
+          result: { status: "ok", count: 0 },
+        },
+        {
+          ...DASHBOARD_WIDGETS.find((w) => w.id === "total-products")!,
+          result: { status: "ok", count: 99 },
+        },
+      ]);
+
+      expect(items).toEqual([
+        {
+          id: "pending-orders",
+          label: "출고 대기 주문",
+          description: "결제 완료 후 운송장 등록을 기다리는 주문",
+          href: "/admin/orders?status=PAID",
+          count: 4,
+        },
+        {
+          id: "pending-claims",
+          label: "처리 대기 취소·반품",
+          description: "승인·반려 검토가 필요한 고객 신청",
+          href: "/admin/orders/claims",
+          count: null,
+        },
+        {
+          id: "open-inquiries",
+          label: "답변 대기 1:1 문의",
+          description: "고객 답변 등록을 기다리는 문의",
+          href: "/admin/inquiries",
+          count: 0,
+        },
+      ]);
     });
   });
 });
