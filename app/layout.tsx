@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { verifyAdminToken } from "@/lib/auth";
+import { ACCESS_COOKIE, VERIFIED_TOKEN_HEADER } from "@/lib/session";
 import { getStaffRoleLabels, loadDashboardData } from "@/lib/dashboard";
 import { adminMenus, filterMenus } from "@/lib/menu";
 import { AdminChrome } from "@/components/AdminChrome";
@@ -42,7 +43,8 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const cookieStore = await cookies();
-  const token = cookieStore.get("ADMIN_ACCESS_TOKEN")?.value;
+  const headerStore = await headers();
+  const token = headerStore.get(VERIFIED_TOKEN_HEADER) ?? cookieStore.get(ACCESS_COOKIE)?.value;
   const claims = token ? await verifyAdminToken(token) : null;
   const initialCollapsed = cookieStore.get("admin_nav_collapsed")?.value === "1";
 

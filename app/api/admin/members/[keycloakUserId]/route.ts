@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { AUTH_API_URL, adminHeaders, relay } from "@/lib/backend";
+import { AUTH_API_URL, adminHeaders, adminToken, relay } from "@/lib/backend";
 
 /**
  * 회원 파기 중계 — 되돌릴 수 없다.
@@ -11,7 +11,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ keycloakUserId: string }> }
 ) {
-  const token = request.cookies.get("ADMIN_ACCESS_TOKEN")!.value;
+  const token = adminToken(request);
   const { keycloakUserId } = await params;
 
   const res = await fetch(

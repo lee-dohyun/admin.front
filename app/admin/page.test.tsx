@@ -4,11 +4,12 @@ import { verifyAdminToken } from "@/lib/auth";
 import { loadDashboardData, loadRecentOrders } from "@/lib/dashboard";
 import AdminHomePage from "./page";
 
-const { redirectMock, cookieGetMock } = vi.hoisted(() => ({
+const { redirectMock, cookieGetMock, headerGetMock } = vi.hoisted(() => ({
   redirectMock: vi.fn((path: string) => {
     throw new Error(`NEXT_REDIRECT:${path}`);
   }),
   cookieGetMock: vi.fn(),
+  headerGetMock: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -18,6 +19,9 @@ vi.mock("next/navigation", () => ({
 vi.mock("next/headers", () => ({
   cookies: vi.fn(async () => ({
     get: cookieGetMock,
+  })),
+  headers: vi.fn(async () => ({
+    get: headerGetMock,
   })),
 }));
 
@@ -37,6 +41,7 @@ vi.mock("@/lib/dashboard", async (importOriginal) => {
 describe("app/admin/page.tsx — 역할별 운영 홈 렌더링 (admin.front#122)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    headerGetMock.mockReturnValue(null);
     vi.mocked(loadRecentOrders).mockResolvedValue(null);
   });
 

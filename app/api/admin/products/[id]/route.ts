@@ -12,7 +12,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const token = request.cookies.get("ADMIN_ACCESS_TOKEN")!.value;
+  const token = adminToken(request);
   const body = await request.text();
   const res = await fetch(`${PRODUCT_API_URL}/api/products/${id}`, {
     method: "PUT",
@@ -28,7 +28,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
 export async function DELETE(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const token = request.cookies.get("ADMIN_ACCESS_TOKEN")!.value;
+  const token = adminToken(request);
   const res = await fetch(`${PRODUCT_API_URL}/api/products/${id}`, {
     method: "DELETE",
     headers: adminHeaders(token),

@@ -1,7 +1,8 @@
 import React from "react";
 import { Role, hasPermission } from "@/lib/menu";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { verifyAdminToken } from "@/lib/auth";
+import { ACCESS_COOKIE, VERIFIED_TOKEN_HEADER } from "@/lib/session";
 
 export interface RequirePermissionProps {
   roles?: Role[];
@@ -22,7 +23,8 @@ export async function RequirePermission({
   fallback = null,
 }: RequirePermissionProps) {
   const cookieStore = await cookies();
-  const token = cookieStore.get("ADMIN_ACCESS_TOKEN")?.value;
+  const headerStore = await headers();
+  const token = headerStore.get(VERIFIED_TOKEN_HEADER) ?? cookieStore.get(ACCESS_COOKIE)?.value;
   const claims = token ? await verifyAdminToken(token) : null;
 
   if (!claims) {

@@ -1,6 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyAdminToken } from "@/lib/auth";
+import {
+  refreshAdminTokenSingleFlight,
+  type TokenSet,
+  verifyAdminToken,
+} from "@/lib/auth";
 import { adminMenus, hasPermission, resolveAccess } from "@/lib/menu";
+import {
+  ACCESS_COOKIE,
+  REFRESH_COOKIE,
+  VERIFIED_TOKEN_HEADER,
+  clearSessionCookies,
+  setSessionCookies,
+} from "@/lib/session";
 
 export const config = {
   matcher: ["/admin/:path*", "/api/admin/:path*"],
@@ -22,18 +33,36 @@ export const config = {
  * 다른 문제이며, 우회는 API를 직접 부르면 그만이었다.
  */
 export async function proxy(request: NextRequest) {
-  const pathname = request.nextUrl.pathname;
+  const { pathname, search } = request.nextUrl;
   const isApi = pathname.startsWith("/api/");
 
-  const token = request.cookies.get("ADMIN_ACCESS_TOKEN")?.value;
-  const claims = token ? await verifyAdminToken(token) : null;
+  let token = request.cookies.get(ACCESS_COOKIE)?.value;
+  let claims = token ? await verifyAdminToken(token) : null;
+
+  // 액세스 토큰(5분)이 만료됐으면 refresh 토큰으로 조용히 갱신한다 — 입력 중 튕기지 않게(admin.front#129).
+  let refreshed: TokenSet | null = null;
+  if (!claims) {
+    const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
+    if (refreshToken) {
+      refreshed = await refreshAdminTokenSingleFlight(refreshToken);
+      token = refreshed?.access_token;
+      claims = token ? await verifyAdminToken(token) : null;
+    }
+  }
 
   // 1) 인증
-  if (!claims) {
-    if (isApi) {
-      return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-    }
-    return NextResponse.redirect(new URL("/login", request.url));
+  if (!claims || !token) {
+    const res = isApi
+      ? NextResponse.json({ error: "unauthorized" }, { status: 401 })
+      : new NextResponse(null, {
+          status: 307,
+          headers: {
+            // gateway#283 — request.url 이 컨테이너 주소(localhost:3000)이므로 상대 경로 Location 을 쓴다.
+            Location: `/login?next=${encodeURIComponent(pathname + search)}`,
+          },
+        });
+    clearSessionCookies(res);
+    return res;
   }
 
   // 2) 인가 — 규칙이 없으면 거부한다
@@ -43,7 +72,9 @@ export async function proxy(request: NextRequest) {
       `[RBAC/middleware] 접근 규칙 미정의로 거부 - 속성: { path: "${pathname}", ` +
         `userId: "${claims.userId ?? "?"}" }. lib/menu.ts 에 이 경로의 href 또는 apiPrefixes 를 등록해야 합니다.`
     );
-    return deny(isApi);
+    const res = deny(isApi);
+    if (refreshed) setSessionCookies(res, refreshed);
+    return res;
   }
 
   if (!hasPermission(access.requiredRoles, claims.roles, access.requiredAttributes, claims.attributes)) {
@@ -51,10 +82,19 @@ export async function proxy(request: NextRequest) {
       `[RBAC/middleware] 권한 거부 - 속성: { path: "${pathname}", userId: "${claims.userId ?? "?"}", ` +
         `roles: [${claims.roles.join(",")}], attributes: [${Object.keys(claims.attributes ?? {}).join(",")}] }`
     );
-    return deny(isApi);
+    const res = deny(isApi);
+    if (refreshed) setSessionCookies(res, refreshed);
+    return res;
   }
 
-  return NextResponse.next();
+  // 클라이언트가 같은 이름의 헤더를 보내 와도 믿지 않는다 — 항상 지우고 검증된 값으로 덮는다.
+  const headers = new Headers(request.headers);
+  headers.delete(VERIFIED_TOKEN_HEADER);
+  headers.set(VERIFIED_TOKEN_HEADER, token);
+
+  const res = NextResponse.next({ request: { headers } });
+  if (refreshed) setSessionCookies(res, refreshed);
+  return res;
 }
 
 function deny(isApi: boolean) {

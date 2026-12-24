@@ -1,14 +1,14 @@
 import { NextRequest } from "next/server";
-import { AUTH_API_URL, adminHeaders, relay } from "@/lib/backend";
+import { AUTH_API_URL, adminHeaders, adminToken, relay } from "@/lib/backend";
 
 /**
  * 회원 목록 중계.
  *
- * `ADMIN_ACCESS_TOKEN` non-null 단언이 안전한 근거는 `proxy.ts` 의 사전 검사다
+ * `adminToken(request)`는 `proxy.ts`가 검증·갱신한 토큰(`x-verified-admin-token`)을 우선 반환한다.
  * (이 라우트는 `/api/admin/**` 이라 matcher 안에 있다). 경로를 옮기면 그 전제가 사라진다.
  */
 export async function GET(request: NextRequest) {
-  const token = request.cookies.get("ADMIN_ACCESS_TOKEN")!.value;
+  const token = adminToken(request);
   const params = request.nextUrl.searchParams;
 
   const query = new URLSearchParams({

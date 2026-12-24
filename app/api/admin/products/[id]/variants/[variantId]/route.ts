@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PRODUCT_API_URL, adminHeaders } from "@/lib/backend";
+import { PRODUCT_API_URL, adminHeaders, adminToken } from "@/lib/backend";
 
 export async function PUT(
   request: NextRequest,
   { params }: { params: Promise<{ id: string; variantId: string }> }
 ) {
   const { id, variantId } = await params;
-  const token = request.cookies.get("ADMIN_ACCESS_TOKEN")!.value;
+  const token = adminToken(request);
   const body = await request.text();
   const res = await fetch(`${PRODUCT_API_URL}/api/products/${id}/variants/${variantId}`, {
     method: "PUT",
@@ -25,7 +25,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; variantId: string }> }
 ) {
   const { id, variantId } = await params;
-  const token = request.cookies.get("ADMIN_ACCESS_TOKEN")!.value;
+  const token = adminToken(request);
   const res = await fetch(`${PRODUCT_API_URL}/api/products/${id}/variants/${variantId}`, {
     method: "DELETE",
     headers: adminHeaders(token),

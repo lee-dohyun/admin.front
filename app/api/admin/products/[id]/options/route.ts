@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PRODUCT_API_URL, adminHeaders } from "@/lib/backend";
+import { PRODUCT_API_URL, adminHeaders, adminToken } from "@/lib/backend";
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const token = request.cookies.get("ADMIN_ACCESS_TOKEN")!.value;
+  const token = adminToken(request);
   const body = await request.text();
   const res = await fetch(`${PRODUCT_API_URL}/api/products/${id}/options`, {
     method: "POST",

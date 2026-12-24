@@ -1,43 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
-
-const KEYCLOAK_REALM_URL =
-  process.env.KEYCLOAK_REALM_URL ??
-  "http://keycloak-service.keycloak.svc.cluster.local/realms/staff";
-const CLIENT_ID = process.env.KEYCLOAK_CLIENT_ID ?? "admin-front";
-const COOKIE_NAME = "ADMIN_ACCESS_TOKEN";
+import { requestAdminToken } from "@/lib/auth";
+import { setSessionCookies } from "@/lib/session";
 
 export async function POST(request: NextRequest) {
-  const { username, password } = await request.json();
+  let body: { username?: unknown; password?: unknown };
+  try {
+    body = (await request.json()) as { username?: unknown; password?: unknown };
+  } catch {
+    return NextResponse.json({ error: "invalid json" }, { status: 400 });
+  }
+
+  const username = typeof body.username === "string" ? body.username : "";
+  const password = typeof body.password === "string" ? body.password : "";
   if (!username || !password) {
     return NextResponse.json({ error: "username/password required" }, { status: 400 });
   }
 
-  const params = new URLSearchParams({
+  const tokens = await requestAdminToken({
     grant_type: "password",
-    client_id: CLIENT_ID,
     username,
     password,
   });
 
-  const tokenRes = await fetch(`${KEYCLOAK_REALM_URL}/protocol/openid-connect/token`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: params,
-  });
-
-  if (!tokenRes.ok) {
+  if (!tokens) {
     return NextResponse.json({ error: "invalid credentials" }, { status: 401 });
   }
 
-  const { access_token, expires_in } = await tokenRes.json();
-
   const response = NextResponse.json({ ok: true });
-  response.cookies.set(COOKIE_NAME, access_token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: "lax",
-    path: "/",
-    maxAge: expires_in,
-  });
+  setSessionCookies(response, tokens);
   return response;
 }

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { PRODUCT_API_URL, adminHeaders, relay } from "@/lib/backend";
+import { PRODUCT_API_URL, adminHeaders, adminToken, relay } from "@/lib/backend";
 
 export async function GET() {
   const res = await fetch(`${PRODUCT_API_URL}/api/categories`, { cache: "no-store" });
@@ -7,7 +7,7 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const token = request.cookies.get("ADMIN_ACCESS_TOKEN")!.value;
+  const token = adminToken(request);
   const body = await request.text();
   const res = await fetch(`${PRODUCT_API_URL}/api/categories`, {
     method: "POST",

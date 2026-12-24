@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { ACCESS_COOKIE, VERIFIED_TOKEN_HEADER } from "./session";
 
 export const PRODUCT_API_URL =
   process.env.PRODUCT_API_URL ?? "http://product-api.customer.svc.cluster.local:8080";
@@ -29,7 +30,11 @@ export function adminHeaders(token: string): Record<string, string> {
  * 상세는 404 가 된다 — 에러 없이 "상품이 없다"로 보이는 게 함정이다.
  */
 export function adminToken(request: NextRequest): string {
-  return request.cookies.get("ADMIN_ACCESS_TOKEN")?.value ?? "";
+  return (
+    request.headers.get(VERIFIED_TOKEN_HEADER) ??
+    request.cookies.get(ACCESS_COOKIE)?.value ??
+    ""
+  );
 }
 
 /**

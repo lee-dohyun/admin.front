@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   AdminPageHeader,
@@ -11,6 +11,7 @@ import {
   Tag,
 } from "@posselect/ui";
 import { verifyAdminToken } from "@/lib/auth";
+import { ACCESS_COOKIE, VERIFIED_TOKEN_HEADER } from "@/lib/session";
 import { serverTime } from "@/lib/claims";
 import {
   type DashboardWidgetState,
@@ -162,7 +163,8 @@ function RecentOrdersBody({ result }: Readonly<{ result: RecentOrdersResult }>) 
  */
 export default async function AdminHomePage() {
   const cookieStore = await cookies();
-  const token = cookieStore.get("ADMIN_ACCESS_TOKEN")?.value;
+  const headerStore = await headers();
+  const token = headerStore.get(VERIFIED_TOKEN_HEADER) ?? cookieStore.get(ACCESS_COOKIE)?.value;
   const claims = token ? await verifyAdminToken(token) : null;
 
   if (!claims || !token) {
