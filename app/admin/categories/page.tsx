@@ -249,7 +249,7 @@ export default function CategoriesPage() {
   };
 
   return (
-    <main className="max-w-2xl mx-auto p-8">
+    <div className="max-w-2xl mx-auto p-8">
       <h1 className="text-2xl font-bold mb-6">카테고리 관리</h1>
 
       {error && (
@@ -300,6 +300,6 @@ export default function CategoriesPage() {
           {saving ? "처리 중..." : "추가"}
         </button>
       </div>
-    </main>
+    </div>
   );
 }

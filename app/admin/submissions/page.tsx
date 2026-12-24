@@ -51,7 +51,7 @@ export default function SubmissionQueuePage() {
   }, [filter]);
 
   return (
-    <main className="max-w-5xl mx-auto p-6">
+    <div className="max-w-5xl mx-auto p-6">
       <h1 className="text-2xl font-bold mb-4">상품 검수</h1>
       <div className="flex gap-2 mb-4 flex-wrap">
         {FILTERS.map((f) => (
@@ -99,6 +99,6 @@ export default function SubmissionQueuePage() {
           </Table>
         </div>
       )}
-    </main>
+    </div>
   );
 }

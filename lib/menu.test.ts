@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { type MenuItem, adminMenus, hasPermission, resolveAccess } from "./menu";
+import {
+  type MenuItem,
+  adminMenus,
+  buildAdminNavSections,
+  filterMenus,
+  hasPermission,
+  resolveAccess,
+} from "./menu";
+import { DASHBOARD_WIDGETS } from "./dashboard";
 
 describe("hasPermission", () => {
   describe("RBAC (역할) 검사", () => {
@@ -460,5 +468,95 @@ describe("운영 홈(/admin, admin.front#107) 접근 규칙", () => {
     expect(hasPermission(productsRule!.requiredRoles, ["ORDER_MANAGER"])).toBe(false);
     expect(hasPermission(productsRule!.requiredRoles, ["MEMBER_MANAGER"])).toBe(false);
     expect(hasPermission(productsRule!.requiredRoles, ["PARTNER"])).toBe(false);
+  });
+});
+
+describe("buildAdminNavSections (admin.front#121)", () => {
+  it("전체 메뉴(SYSTEM_ADMIN)를 스토리북 업무 묶음 순서로 구성하고 자식 메뉴(취소·반품 신청)를 노출한다", () => {
+    const permitted = filterMenus(adminMenus, ["SYSTEM_ADMIN"]);
+    const sections = buildAdminNavSections(permitted);
+
+    expect(sections.map((s) => s.title)).toEqual([
+      undefined,
+      "주문",
+      "상품",
+      "판매자",
+      "회원·고객지원",
+      "콘텐츠",
+      "시스템",
+    ]);
+    expect(sections[0].items.map((i) => i.href)).toEqual(["/admin"]);
+    expect(sections[0].items[0].exact).toBe(true);
+    expect(sections[1].items.map((i) => i.href)).toEqual([
+      "/admin/orders",
+      "/admin/orders/claims",
+    ]);
+    expect(sections[2].items.map((i) => i.href)).toEqual([
+      "/admin/products",
+      "/admin/submissions",
+      "/admin/categories",
+      "/admin/reviews",
+    ]);
+    expect(sections[3].items.map((i) => i.href)).toEqual([
+      "/admin/sellers",
+      "/admin/business-inquiries",
+    ]);
+    expect(sections[4].items.map((i) => i.href)).toEqual([
+      "/admin/members",
+      "/admin/member-grades",
+      "/admin/inquiries",
+    ]);
+    expect(sections[5].items.map((i) => i.href)).toEqual([
+      "/admin/banners",
+      "/admin/notices",
+      "/admin/faqs",
+    ]);
+    expect(sections[6].items.map((i) => i.href)).toEqual(["/admin/audit-logs"]);
+  });
+
+  it("역할별로 권한이 없는 메뉴와 빈 묶음은 사이드바에서 제외한다", () => {
+    const orderMenus = filterMenus(adminMenus, ["ORDER_MANAGER"]);
+    const orderSections = buildAdminNavSections(orderMenus);
+
+    expect(orderSections.map((s) => s.title)).toEqual([undefined, "주문"]);
+    expect(orderSections[1].items.map((i) => i.title)).toEqual([
+      "주문 관리",
+      "취소·반품 신청",
+    ]);
+  });
+
+  it("queueCounts에 양수 값이 있는 항목만 count를 채우고, 누락(조회 실패)·0건은 비운다", () => {
+    const permitted = filterMenus(adminMenus, ["SYSTEM_ADMIN"]);
+    const sections = buildAdminNavSections(permitted, {
+      "pending-orders": 4,
+      "pending-claims": 0,
+      "pending-submissions": 1,
+      // open-inquiries, reported-reviews, pending-sellers 누락(조회 실패 가정)
+    });
+    const byHref = new Map(
+      sections.flatMap((s) => s.items).map((item) => [item.href, item])
+    );
+
+    expect(byHref.get("/admin/orders")?.count).toBe(4);
+    expect(byHref.get("/admin/orders/claims")?.count).toBeUndefined();
+    expect(byHref.get("/admin/submissions")?.count).toBe(1);
+    expect(byHref.get("/admin/inquiries")?.count).toBeUndefined();
+    expect(byHref.get("/admin/reviews")?.count).toBeUndefined();
+    expect(byHref.get("/admin/sellers")?.count).toBeUndefined();
+  });
+
+  it("queueWidgetId는 모두 DASHBOARD_WIDGETS의 queue 위젯과 같은 역할 규칙을 가리킨다", () => {
+    const widgetMap = new Map(DASHBOARD_WIDGETS.map((w) => [w.id, w]));
+    const allItems = adminMenus.flatMap((m) => [m, ...(m.children ?? [])]);
+
+    for (const item of allItems) {
+      if (!item.queueWidgetId) continue;
+      const widget = widgetMap.get(item.queueWidgetId);
+      expect(widget, `${item.href} -> ${item.queueWidgetId}`).toBeDefined();
+      expect(widget!.kind).toBe("queue");
+      expect([...widget!.requiredRoles].sort()).toEqual(
+        [...item.requiredRoles].sort()
+      );
+    }
   });
 });

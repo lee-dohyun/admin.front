@@ -200,7 +200,7 @@ export default function AdminInquiriesPage() {
     totalCount !== null ? Math.max(1, Math.ceil(totalCount / DEFAULT_PAGE_SIZE)) : 1;
 
   return (
-    <main className="max-w-6xl mx-auto p-6">
+    <div className="max-w-6xl mx-auto p-6">
       <div className="flex items-baseline justify-between mb-4 flex-wrap gap-2">
         <h1 className="text-2xl font-bold">1:1 문의 관리</h1>
         {totalCount !== null && !loading && (
@@ -345,6 +345,6 @@ export default function AdminInquiriesPage() {
           </div>
         </>
       )}
-    </main>
+    </div>
   );
 }

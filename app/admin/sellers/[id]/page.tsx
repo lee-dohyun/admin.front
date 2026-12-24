@@ -110,7 +110,7 @@ export default function SellerDetailPage() {
   }, [id, apply]);
 
   if (!detail || !form) {
-    return <main className="max-w-3xl mx-auto p-6">{message ? <p role="alert">{message.text}</p> : <p>불러오는 중...</p>}</main>;
+    return <div className="max-w-3xl mx-auto p-6">{message ? <p role="alert">{message.text}</p> : <p>불러오는 중...</p>}</div>;
   }
   const { seller, documents, history } = detail;
   const actions = allowedActions(seller.status);
@@ -187,7 +187,7 @@ export default function SellerDetailPage() {
   };
 
   return (
-    <main className="max-w-3xl mx-auto p-6 flex flex-col gap-8">
+    <div className="max-w-3xl mx-auto p-6 flex flex-col gap-8">
       <div>
         <Link href="/admin/sellers" className="text-sm">
           ← 판매자 목록
@@ -342,6 +342,6 @@ export default function SellerDetailPage() {
           </ol>
         )}
       </section>
-    </main>
+    </div>
   );
 }

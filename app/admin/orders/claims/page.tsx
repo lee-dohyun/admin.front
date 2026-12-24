@@ -151,7 +151,7 @@ export default function AdminClaimsPage() {
   };
 
   return (
-    <main className="max-w-6xl mx-auto p-8">
+    <div className="max-w-6xl mx-auto p-8">
       <h1 className="text-2xl font-bold mb-6">취소·반품 신청</h1>
       <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
         {claimStatusTabs.map((t) => (
@@ -239,6 +239,6 @@ export default function AdminClaimsPage() {
           </tbody>
         </Table>
       )}
-    </main>
+    </div>
   );
 }

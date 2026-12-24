@@ -232,7 +232,7 @@ export default function AdminBannersPage() {
   };
 
   return (
-    <main className="max-w-6xl mx-auto p-6">
+    <div className="max-w-6xl mx-auto p-6">
       <h1 className="text-2xl font-bold mb-2">배너 관리</h1>
       <p className="text-muted" style={{ marginBottom: 24, fontSize: 14 }}>
         메인 페이지 상단 배너입니다. 저장한 내용은 고객 화면에 최대 5분, 예약한 노출 시작·종료는 최대 15분 늦게
@@ -324,6 +324,6 @@ export default function AdminBannersPage() {
           onError={fail}
         />
       )}
-    </main>
+    </div>
   );
 }

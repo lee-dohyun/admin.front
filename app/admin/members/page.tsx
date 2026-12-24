@@ -154,7 +154,7 @@ export default function AdminMembersPage() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
 
   return (
-    <main className="max-w-6xl mx-auto p-8">
+    <div className="max-w-6xl mx-auto p-8">
       <h1 className="text-2xl font-bold mb-2">회원 관리</h1>
       <p style={{ color: "var(--color-neutral-600)", marginBottom: 24, fontSize: 14 }}>
         삭제하면 회원의 개인정보(배송지·연락처·인증 이력)와 Keycloak 계정이 파기됩니다.
@@ -321,6 +321,6 @@ export default function AdminMembersPage() {
           </div>
         </div>
       )}
-    </main>
+    </div>
   );
 }

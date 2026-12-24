@@ -82,7 +82,7 @@ export default function AdminBusinessInquiriesPage() {
   const totalPages = Math.max(1, Math.ceil(totalCount / DEFAULT_PAGE_SIZE));
 
   return (
-    <main className="max-w-6xl mx-auto p-6">
+    <div className="max-w-6xl mx-auto p-6">
       <div className="flex items-baseline justify-between mb-4 flex-wrap gap-2">
         <h1 className="text-2xl font-bold">입점·광고 문의</h1>
         {!loading && inquiries && (
@@ -219,6 +219,6 @@ export default function AdminBusinessInquiriesPage() {
           </div>
         </>
       )}
-    </main>
+    </div>
   );
 }

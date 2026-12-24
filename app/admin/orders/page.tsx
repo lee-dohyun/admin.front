@@ -21,7 +21,7 @@ import {
 export default function AdminOrdersPage() {
   // useSearchParams 는 정적 렌더링에서 Suspense 경계가 있어야 빌드된다.
   return (
-    <Suspense fallback={<main className="max-w-6xl mx-auto p-8">불러오는 중…</main>}>
+    <Suspense fallback={<div className="max-w-6xl mx-auto p-8">불러오는 중…</div>}>
       <AdminOrders />
     </Suspense>
   );
@@ -127,7 +127,7 @@ function AdminOrders() {
   };
 
   return (
-    <main className="max-w-6xl mx-auto p-8">
+    <div className="max-w-6xl mx-auto p-8">
       <h1 className="text-2xl font-bold mb-6">주문 관리</h1>
       <p className="mb-4">
         <Link href="/admin/orders/claims" className="btn btn-secondary">
@@ -281,6 +281,6 @@ function AdminOrders() {
           </button>
         </nav>
       )}
-    </main>
+    </div>
   );
 }

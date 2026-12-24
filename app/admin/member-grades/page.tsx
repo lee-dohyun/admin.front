@@ -115,7 +115,7 @@ export default function AdminMemberGradesPage() {
     setForm((f) => ({ ...f, [key]: e.target.value }));
 
   return (
-    <main className="max-w-5xl mx-auto p-8">
+    <div className="max-w-5xl mx-auto p-8">
       <h1 className="text-2xl font-bold mb-2">등급 관리</h1>
       <p className="text-muted" style={{ marginBottom: 24, fontSize: 14 }}>
         회원 등급은 매월 1일 정기 재산정에서 최근 6개월 구매확정액과 아래 기준액을 비교해 정해집니다.
@@ -215,6 +215,6 @@ export default function AdminMemberGradesPage() {
           </div>
         </section>
       )}
-    </main>
+    </div>
   );
 }

@@ -27,7 +27,7 @@ const claimStatusLabel: Record<string, string> = {
 export default function AdminOrderDetailPage() {
   // useSearchParams 는 정적 렌더링에서 Suspense 경계가 있어야 빌드된다.
   return (
-    <Suspense fallback={<main className="max-w-5xl mx-auto p-8">불러오는 중…</main>}>
+    <Suspense fallback={<div className="max-w-5xl mx-auto p-8">불러오는 중…</div>}>
       <AdminOrderDetail />
     </Suspense>
   );
@@ -88,18 +88,18 @@ function AdminOrderDetail() {
 
   if (loadError) {
     return (
-      <main className="max-w-5xl mx-auto p-8">
+      <div className="max-w-5xl mx-auto p-8">
         <p style={{ color: "var(--color-danger)" }}>{loadError}</p>
         <p className="mt-4">
           <Link href={backHref} className="btn btn-secondary">
             목록으로
           </Link>
         </p>
-      </main>
+      </div>
     );
   }
   if (!order) {
-    return <main className="max-w-5xl mx-auto p-8">불러오는 중…</main>;
+    return <div className="max-w-5xl mx-auto p-8">불러오는 중…</div>;
   }
 
   const address = order.address1
@@ -107,7 +107,7 @@ function AdminOrderDetail() {
     : order.shippingAddress;
 
   return (
-    <main className="max-w-5xl mx-auto p-8">
+    <div className="max-w-5xl mx-auto p-8">
       <p className="mb-4">
         <Link href={backHref} className="btn btn-secondary">
           목록으로
@@ -270,6 +270,6 @@ function AdminOrderDetail() {
           각 기록의 시각만 보입니다. 누가 처리했는지는 아직 남지 않습니다.
         </p>
       </section>
-    </main>
+    </div>
   );
 }
