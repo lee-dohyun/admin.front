@@ -1,8 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BlueprintCorners, Button, Input, Table, Tag } from "@posselect/ui";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  AdminPageHeader,
+  AdminPanel,
+  AdminViewTabs,
+  Button,
+  Dialog,
+  EmptyState,
+  Input,
+  Pagination,
+  SkeletonBlock,
+  Table,
+  Tag,
+  Toast,
+} from "@posselect/ui";
 import CsvImportModal from "./CsvImportModal";
 import { PRODUCT_PAGE_SIZE, PRODUCT_STATUS_LABEL, type ProductStatus } from "@/lib/products";
 
@@ -17,6 +31,13 @@ type ProductSummary = {
   sellerName: string;
 };
 
+type FetchState = {
+  key: string;
+  items: ProductSummary[];
+  totalCount: number;
+  error: string;
+};
+
 // 파트너가 임시저장한 상품(미공개)과 판매 중 상품을 구별해 보기 위한 필터(admin.front#50).
 const FILTERS: { value: string; label: string }[] = [
   { value: "ALL", label: "전체" },
@@ -26,39 +47,102 @@ const FILTERS: { value: string; label: string }[] = [
   { value: "ARCHIVED", label: "보관" },
 ];
 
-export default function AdminProductsPage() {
-  const [products, setProducts] = useState<ProductSummary[]>([]);
-  const [filter, setFilter] = useState("ALL");
-  // 입력 중인 검색어(keyword)와 실제로 조회한 검색어(q)를 나눈다 — 「검색」을 눌러야 조회한다.
-  const [keyword, setKeyword] = useState("");
-  const [q, setQ] = useState("");
-  const [page, setPage] = useState(0);
-  const [totalCount, setTotalCount] = useState(0);
-  const [error, setError] = useState("");
-  const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
+const FILTER_VALUES = new Set(FILTERS.map((f) => f.value));
 
-  // 삭제·CSV 등록 뒤 목록을 다시 읽는다: reloadKey 를 올리면 아래 effect 가 다시 돈다.
+function parseStatus(raw: string | null): string {
+  return raw && FILTER_VALUES.has(raw) ? raw : "ALL";
+}
+
+function parsePage(raw: string | null): number {
+  if (!raw || !/^\d+$/.test(raw)) return 0;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n >= 0 ? n : 0;
+}
+
+function buildHref(status: string, q: string, page: number): string {
+  const sp = new URLSearchParams();
+  if (status !== "ALL") sp.set("status", status);
+  if (q) sp.set("q", q);
+  if (page > 0) sp.set("page", String(page));
+  const qs = sp.toString();
+  return qs ? `/admin/products?${qs}` : "/admin/products";
+}
+
+function EmptyBoxIcon() {
+  return (
+    <svg width={36} height={36} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
+      <path d="M12 3l9 5v8l-9 5-9-5V8zM3 8l9 5 9-5M12 13v8" />
+    </svg>
+  );
+}
+
+function ProductsFallback() {
+  return (
+    <div>
+      <AdminPageHeader title="상품 관리" description="판매 중인 상품과 미공개 상품을 조회하고 관리합니다." />
+      <AdminPanel>
+        <div className="admin-stack" role="status" aria-label="불러오는 중">
+          <SkeletonBlock className="skeleton-line" style={{ width: "40%" }} />
+          <SkeletonBlock className="skeleton-line" />
+          <SkeletonBlock className="skeleton-line" />
+          <SkeletonBlock className="skeleton-line" />
+        </div>
+      </AdminPanel>
+    </div>
+  );
+}
+
+export default function AdminProductsPage() {
+  return (
+    <Suspense fallback={<ProductsFallback />}>
+      <AdminProductsContent />
+    </Suspense>
+  );
+}
+
+function AdminProductsContent() {
+  const router = useRouter();
+  const routerRef = useRef(router);
+  useEffect(() => {
+    routerRef.current = router;
+  });
+  const searchParams = useSearchParams();
+  const filter = parseStatus(searchParams.get("status"));
+  const q = (searchParams.get("q") ?? "").trim();
+  const page = parsePage(searchParams.get("page"));
+
+  // 입력 중인 검색어를 주소창의 q 와 분리해, 「검색」을 눌러야 조회한다.
+  const [draft, setDraft] = useState({ base: q, value: q });
+  const keyword = draft.base === q ? draft.value : q;
   const [reloadKey, setReloadKey] = useState(0);
-  const load = () => {
-    setError("");
+  const [result, setResult] = useState<FetchState | null>(null);
+  const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<ProductSummary | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [actionError, setActionError] = useState("");
+  const [toastMessage, setToastMessage] = useState("");
+
+  const requestKey = `${filter}|${q}|${page}|${reloadKey}`;
+  const loading = result?.key !== requestKey;
+  const products = result?.key === requestKey ? result.items : [];
+  const totalCount = result?.key === requestKey ? result.totalCount : 0;
+  const fetchError = result?.key === requestKey ? result.error : "";
+
+  const navigate = (nextStatus: string, nextQ: string, nextPage: number) => {
+    setActionError("");
+    router.replace(buildHref(nextStatus, nextQ, nextPage), { scroll: false });
+  };
+
+  const reload = () => {
+    setActionError("");
     setReloadKey((k) => k + 1);
   };
-  // 필터를 바꾸면 오류를 지운다 — effect 안에서 동기 setState 로 하지 않고 바꾸는 곳(핸들러)에서 한다
-  // (react-hooks/set-state-in-effect, gateway#286).
-  const changeFilter = (value: string) => {
-    setFilter(value);
-    setPage(0);
-    setError("");
-  };
-  const search = (value: string) => {
-    setQ(value.trim());
-    setPage(0);
-    setError("");
-  };
-  const goToPage = (next: number) => {
-    setPage(next);
-    setError("");
-  };
+
+  useEffect(() => {
+    if (!toastMessage) return;
+    const timer = window.setTimeout(() => setToastMessage(""), 4000);
+    return () => window.clearTimeout(timer);
+  }, [toastMessage]);
 
   useEffect(() => {
     let stale = false;
@@ -67,154 +151,275 @@ export default function AdminProductsPage() {
     fetch(`/api/admin/products?${query}`, { cache: "no-store" })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
-        const list = await res.json();
+        const list = (await res.json()) as ProductSummary[];
         if (stale) return;
         const total = Number(res.headers.get("X-Total-Count") ?? list.length);
         // 마지막 쪽의 마지막 상품을 지우면 빈 쪽이 된다 — 남아 있는 마지막 쪽으로 옮긴다.
         if (list.length === 0 && page > 0 && total > 0) {
-          setPage(Math.min(page - 1, Math.ceil(total / PRODUCT_PAGE_SIZE) - 1));
+          const lastPage = Math.max(0, Math.min(page - 1, Math.ceil(total / PRODUCT_PAGE_SIZE) - 1));
+          routerRef.current.replace(buildHref(filter, q, lastPage), { scroll: false });
           return;
         }
-        setProducts(list);
-        setTotalCount(total);
+        setResult({ key: requestKey, items: list, totalCount: total, error: "" });
       })
       .catch(() => {
         if (stale) return;
-        setProducts([]);
-        setTotalCount(0);
-        setError("상품 목록을 불러오지 못했습니다.");
+        setResult({ key: requestKey, items: [], totalCount: 0, error: "상품 목록을 불러오지 못했습니다." });
       });
     return () => {
       stale = true;
     };
-  }, [filter, q, page, reloadKey]);
+  }, [filter, q, page, reloadKey, requestKey]);
 
-  const handleDelete = async (id: number) => {
-    if (!confirm("이 상품을 삭제하시겠습니까?")) return;
-    await fetch(`/api/admin/products/${id}`, { method: "DELETE" });
-    load();
+  const confirmDelete = async () => {
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
+    setActionError("");
+    try {
+      const res = await fetch(`/api/admin/products/${deleteTarget.id}`, { method: "DELETE" });
+      if (!res.ok) {
+        setActionError("상품을 삭제하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+        return;
+      }
+      const deletedName = deleteTarget.name;
+      setDeleteTarget(null);
+      setToastMessage(`「${deletedName}」 상품을 삭제했습니다.`);
+      reload();
+    } catch {
+      setActionError("상품을 삭제하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+    } finally {
+      setDeleting(false);
+    }
   };
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PRODUCT_PAGE_SIZE));
+  const tabs = FILTERS.map((f) => ({ label: f.label, href: buildHref(f.value, q, 0) }));
+  const currentTabHref = buildHref(filter, q, 0);
 
   return (
-    <div className="max-w-4xl mx-auto p-8">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">상품 관리</h1>
-        <div className="flex gap-2">
-          <button 
-            className="btn btn-ghost border border-[var(--color-divider)]"
-            onClick={() => setIsCsvModalOpen(true)}
-          >
-            CSV 대량 등록
-          </button>
-          <Link href="/admin/products/new" className="btn btn-primary blueprint">
-            <BlueprintCorners />
-            상품 추가
-          </Link>
-        </div>
-      </div>
-      <div className="flex gap-2 mb-4">
-        {FILTERS.map((f) => (
-          <Button
-            key={f.value}
-            variant={filter === f.value ? "primary" : "secondary"}
-            onClick={() => changeFilter(f.value)}
-          >
-            {f.label}
-          </Button>
-        ))}
-      </div>
-      <form
-        role="search"
-        className="flex items-center gap-2 mb-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          search(keyword);
-        }}
-      >
-        <Input
-          aria-label="상품 이름 검색"
-          placeholder="상품 이름"
-          value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
-        />
-        <Button type="submit" variant="secondary">
-          검색
-        </Button>
-        {!error && (
-          <span className="text-sm" style={{ whiteSpace: "nowrap" }}>
-            총 {totalCount.toLocaleString()}건
-          </span>
-        )}
-      </form>
-      {error && (
-        <p className="text-sm mb-3" style={{ color: "var(--color-danger)" }}>
-          {error}
+    <div>
+      <AdminPageHeader
+        title="상품 관리"
+        description="판매 중인 상품과 미공개 상품을 조회하고 관리합니다."
+        actions={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setIsCsvModalOpen(true)}>
+              CSV 대량 등록
+            </Button>
+            <Link href="/admin/products/new" className="btn btn-primary">
+              상품 추가
+            </Link>
+          </>
+        }
+      />
+
+      {actionError && (
+        <p role="alert" className="mb-3 text-sm" style={{ color: "var(--color-danger)" }}>
+          {actionError}
         </p>
       )}
-      <Table>
-        <thead>
-          <tr>
-            <th>상태</th>
-            <th>이름</th>
-            <th>판매자</th>
-            <th>가격</th>
-            <th>재고</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          {products.map((p) => (
-            <tr key={p.id}>
-              <td>
-                <Tag variant={PRODUCT_STATUS_LABEL[p.status]?.variant ?? "neutral"}>
-                  {PRODUCT_STATUS_LABEL[p.status]?.label ?? p.status}
-                </Tag>
-              </td>
-              <td>{p.name}</td>
-              <td>{p.sellerName}</td>
-              <td>{p.price.toLocaleString()}원</td>
-              <td>{p.stockQuantity}</td>
-              <td className="text-right">
-                <Link href={`/admin/products/${p.id}/edit`} className="btn btn-ghost">
-                  수정
-                </Link>
-                <button
-                  onClick={() => handleDelete(p.id)}
-                  className="btn btn-ghost"
-                  style={{ color: "var(--color-danger)" }}
-                >
-                  삭제
-                </button>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </Table>
-      {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-3 mt-4">
-          <Button type="button" variant="secondary" disabled={page <= 0} onClick={() => goToPage(page - 1)}>
-            이전
+
+      <AdminPanel flush>
+        <AdminViewTabs
+          tabs={tabs}
+          currentHref={currentTabHref}
+          label="상품 상태별 보기"
+          linkComponent={Link}
+        />
+
+        <form
+          role="search"
+          className="admin-toolbar"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const nextQ = keyword.trim();
+            if (nextQ === q && page === 0) {
+              reload();
+              return;
+            }
+            navigate(filter, nextQ, 0);
+          }}
+        >
+          <Input
+            aria-label="상품 이름 검색"
+            placeholder="상품 이름"
+            value={keyword}
+            onChange={(e) => setDraft({ base: q, value: e.target.value })}
+            className="admin-grow"
+            style={{ maxWidth: 320 }}
+          />
+          <Button type="submit" variant="secondary">
+            검색
           </Button>
-          <span className="text-sm">
-            {page + 1} / {totalPages}
-          </span>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={page + 1 >= totalPages}
-            onClick={() => goToPage(page + 1)}
-          >
-            다음
-          </Button>
-        </div>
+          {q && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => {
+                setDraft({ base: "", value: "" });
+                navigate(filter, "", 0);
+              }}
+            >
+              초기화
+            </Button>
+          )}
+          {!loading && !fetchError && (
+            <span className="text-sm text-muted" style={{ marginLeft: "auto", whiteSpace: "nowrap" }}>
+              총 {totalCount.toLocaleString("ko-KR")}건
+            </span>
+          )}
+        </form>
+
+        {loading && (
+          <div className="admin-panel-body" role="status" aria-label="불러오는 중">
+            <div className="admin-stack">
+              <SkeletonBlock className="skeleton-line" />
+              <SkeletonBlock className="skeleton-line" />
+              <SkeletonBlock className="skeleton-line" />
+              <SkeletonBlock className="skeleton-line" style={{ width: "75%" }} />
+            </div>
+          </div>
+        )}
+
+        {!loading && fetchError && (
+          <div className="admin-panel-body" role="alert">
+            <div className="admin-stack" style={{ alignItems: "flex-start" }}>
+              <p className="m-0" style={{ color: "var(--color-danger)" }}>
+                {fetchError}
+              </p>
+              <Button type="button" variant="secondary" onClick={reload}>
+                다시 시도
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {!loading && !fetchError && products.length === 0 && (
+          <div className="admin-panel-body">
+            <EmptyState
+              icon={<EmptyBoxIcon />}
+              title="조건에 맞는 상품이 없습니다"
+              description={q ? "검색어를 지우거나 다른 상태 탭을 선택해 보세요." : "등록된 상품이 없습니다."}
+              action={
+                q ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      setDraft({ base: "", value: "" });
+                      navigate(filter, "", 0);
+                    }}
+                  >
+                    검색 초기화
+                  </Button>
+                ) : (
+                  <Link href="/admin/products/new" className="btn btn-primary">
+                    상품 추가
+                  </Link>
+                )
+              }
+            />
+          </div>
+        )}
+
+        {!loading && !fetchError && products.length > 0 && (
+          <>
+            <Table className="admin-table">
+              <thead>
+                <tr>
+                  <th>상태</th>
+                  <th>이름</th>
+                  <th>판매자</th>
+                  <th className="num">가격</th>
+                  <th className="num">재고</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                {products.map((p) => (
+                  <tr key={p.id}>
+                    <td>
+                      <Tag variant={PRODUCT_STATUS_LABEL[p.status]?.variant ?? "neutral"}>
+                        {PRODUCT_STATUS_LABEL[p.status]?.label ?? p.status}
+                      </Tag>
+                    </td>
+                    <td className="admin-truncate">{p.name}</td>
+                    <td>{p.sellerName}</td>
+                    <td className="num">{p.price.toLocaleString("ko-KR")}원</td>
+                    <td className="num">{p.stockQuantity.toLocaleString("ko-KR")}</td>
+                    <td style={{ textAlign: "right" }}>
+                      <Link href={`/admin/products/${p.id}/edit`} className="btn btn-ghost">
+                        수정
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionError("");
+                          setDeleteTarget(p);
+                        }}
+                        className="btn btn-ghost"
+                        style={{ color: "var(--color-danger)" }}
+                      >
+                        삭제
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+
+            {totalPages > 1 && (
+              <div className="admin-list-foot">
+                <span className="text-sm" style={{ fontVariantNumeric: "tabular-nums" }}>
+                  {page + 1} / {totalPages}
+                </span>
+                <Pagination
+                  page={page + 1}
+                  totalPages={totalPages}
+                  onPageChange={(nextOneBased) => navigate(filter, q, nextOneBased - 1)}
+                />
+              </div>
+            )}
+          </>
+        )}
+      </AdminPanel>
+
+      {deleteTarget && (
+        <Dialog
+          title="상품 삭제 확인"
+          onClose={() => !deleting && setDeleteTarget(null)}
+          actions={
+            <>
+              <Button type="button" variant="secondary" disabled={deleting} onClick={() => setDeleteTarget(null)}>
+                취소
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={deleting}
+                onClick={confirmDelete}
+                style={{ color: "var(--color-danger)", borderColor: "var(--color-danger)" }}
+              >
+                {deleting ? "삭제 중…" : "삭제"}
+              </Button>
+            </>
+          }
+        >
+          <p className="m-0">
+            <strong>「{deleteTarget.name}」</strong> 상품을 삭제할까요?
+          </p>
+          <p className="mt-2 mb-0 text-muted text-sm">
+            삭제하면 되돌릴 수 없습니다. 잠시 내리려면 상태를 「판매 중지」나 「보관」으로 바꾸세요.
+          </p>
+        </Dialog>
       )}
 
-      <CsvImportModal 
-        isOpen={isCsvModalOpen} 
-        onClose={() => setIsCsvModalOpen(false)} 
-        onSuccess={() => load()} 
+      {toastMessage && <Toast variant="success">{toastMessage}</Toast>}
+
+      <CsvImportModal
+        isOpen={isCsvModalOpen}
+        onClose={() => setIsCsvModalOpen(false)}
+        onSuccess={() => reload()}
       />
     </div>
   );

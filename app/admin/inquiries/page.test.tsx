@@ -1,6 +1,51 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { useSyncExternalStore } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+
+let currentUrl = "/admin/inquiries";
+const listeners = new Set<() => void>();
+const setUrl = (url: string) => {
+  currentUrl = url;
+  listeners.forEach((fn) => fn());
+};
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: (url: string) => setUrl(url), push: (url: string) => setUrl(url) }),
+  useSearchParams: () => {
+    const [, search = ""] = useSyncExternalStore(
+      (cb) => {
+        listeners.add(cb);
+        return () => listeners.delete(cb);
+      },
+      () => currentUrl,
+      () => currentUrl,
+    ).split("?");
+    return new URLSearchParams(search);
+  },
+}));
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    onClick,
+    ...rest
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a
+      href={href}
+      onClick={(e) => {
+        e.preventDefault();
+        onClick?.(e);
+        setUrl(href);
+      }}
+      {...rest}
+    >
+      {children}
+    </a>
+  ),
+}));
+
 import AdminInquiriesPage from "./page";
 import type { AdminInquiry } from "@/lib/inquiries";
 
@@ -43,12 +88,16 @@ function mockJsonResponse(body: unknown, headers: Record<string, string> = {}) {
 }
 
 describe("AdminInquiriesPage", () => {
+  beforeEach(() => {
+    currentUrl = "/admin/inquiries";
+  });
+
   afterEach(() => {
     cleanup();
     vi.unstubAllGlobals();
   });
 
-  it("문의 목록을 렌더링하고 상태 필터 변경 시 알맞은 쿼리로 재조회한다", async () => {
+  it("문의 목록을 렌더링하고 상태 탭 변경 시 주소와 쿼리가 함께 갱신된다", async () => {
     const fetchMock = vi.fn().mockImplementation(() =>
       Promise.resolve(mockJsonResponse(sampleInquiries, { "X-Total-Count": "2" })),
     );
@@ -67,23 +116,25 @@ describe("AdminInquiriesPage", () => {
       { cache: "no-store" },
     );
 
-    // 상태 필터 → 답변 대기(OPEN)
-    fireEvent.click(screen.getByRole("button", { name: "답변 대기", pressed: false }));
+    // 상태 탭 → 답변 대기(OPEN)
+    fireEvent.click(screen.getByRole("link", { name: "답변 대기" }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenLastCalledWith(
         "/api/admin/inquiries?status=OPEN&page=0&size=20",
         { cache: "no-store" },
       );
     });
+    expect(currentUrl).toBe("/admin/inquiries?status=OPEN");
 
-    // 상태 필터 → 답변 완료(ANSWERED)
-    fireEvent.click(screen.getByRole("button", { name: "답변 완료", pressed: false }));
+    // 상태 탭 → 답변 완료(ANSWERED)
+    fireEvent.click(screen.getByRole("link", { name: "답변 완료" }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenLastCalledWith(
         "/api/admin/inquiries?status=ANSWERED&page=0&size=20",
         { cache: "no-store" },
       );
     });
+    expect(currentUrl).toBe("/admin/inquiries?status=ANSWERED");
   });
 
   it("미답변 문의에 답변을 등록하고 행 상태를 즉시 갱신한다", async () => {
@@ -96,7 +147,7 @@ describe("AdminInquiriesPage", () => {
       updatedAt: "2026-12-17T03:00:00Z",
     };
 
-    const fetchMock = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+    const fetchMock = vi.fn().mockImplementation((_url: string, init?: RequestInit) => {
       if (init?.method === "PATCH") {
         return Promise.resolve(mockJsonResponse(answeredInquiry));
       }
@@ -125,10 +176,22 @@ describe("AdminInquiriesPage", () => {
       );
     });
 
-    // 응답으로 받은 답변이 행에 반영되고 편집기는 닫힌다
     await waitFor(() => {
       expect(screen.getByText("금일 오후 택배 발송 예정입니다.")).toBeInTheDocument();
     });
     expect(screen.queryByLabelText("문의 201 답변")).not.toBeInTheDocument();
+  });
+
+  it("조회 실패와 빈 결과를 구분해 표시한다", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("", { status: 500 }))
+      .mockImplementationOnce(() => Promise.resolve(mockJsonResponse([], { "X-Total-Count": "0" })));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AdminInquiriesPage />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("1:1 문의 목록을 불러오지 못했습니다.");
+    fireEvent.click(screen.getByRole("button", { name: "다시 시도" }));
+    expect(await screen.findByText("조건에 맞는 1:1 문의가 없습니다")).toBeInTheDocument();
   });
 });

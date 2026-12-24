@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import PostManager from "./PostManager";
 import type { Post } from "@/lib/posts";
 
@@ -71,7 +71,7 @@ describe("PostManager(gateway#417)", () => {
     expect(writes[1].body).toEqual(writes[0].body);
   });
 
-  it("공지를 비공개로 바꾸고, 삭제는 확인을 받은 뒤에만 한다", async () => {
+  it("공지를 비공개로 바꾸고, 삭제는 확인 대화상자를 거친 뒤에만 한다", async () => {
     const writes = mockApi([notice], 200, 204);
     render(<PostManager kind="notices" />);
     await screen.findByText("추석 안내");
@@ -82,12 +82,15 @@ describe("PostManager(gateway#417)", () => {
     await screen.findByRole("status");
     expect(writes[0]).toMatchObject({ url: "/api/admin/notices/9", method: "PUT", body: { published: false } });
 
-    const confirm = vi.fn(() => false);
-    vi.stubGlobal("confirm", confirm);
     click("추석 안내 삭제");
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("추석 안내");
+    expect(dialog).toHaveTextContent("되돌릴 수 없습니다");
+    fireEvent.click(within(dialog).getByRole("button", { name: "취소" }));
     expect(writes).toHaveLength(1);
-    confirm.mockReturnValue(true);
+
     click("추석 안내 삭제");
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "삭제" }));
     await waitFor(() => expect(writes[1]).toMatchObject({ url: "/api/admin/notices/9", method: "DELETE" }));
   });
 
