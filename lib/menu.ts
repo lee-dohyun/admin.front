@@ -22,7 +22,8 @@ export type AdminMenuIconKey =
   | "banners"
   | "notices"
   | "faqs"
-  | "auditLogs";
+  | "auditLogs"
+  | "guides";
 
 export interface AdminNavGroupItem {
   title: string;
@@ -249,6 +250,15 @@ export const adminMenus: MenuItem[] = [
     iconKey: "faqs",
     apiPrefixes: ["/api/admin/faqs"],
     requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
+  },
+  {
+    // 직원용 사용 설명서(gateway#439). 운영 홈과 동일하게 인증된 staff 전원에게 연다.
+    // 백엔드 API 를 호출하지 않으므로 apiPrefixes 는 두지 않는다.
+    title: "사용 설명서",
+    href: "/admin/guides",
+    section: "시스템",
+    iconKey: "guides",
+    requiredRoles: [],
   },
 ];
 

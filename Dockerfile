@@ -35,6 +35,7 @@ RUN addgroup -g 1001 -S nodejs && \
 # next.config 의 output: "standalone" 산출물만 싣는다 - 빌드 도구와 devDependencies 는 들어가지 않는다.
 # .next 는 런타임 사용자 소유여야 한다(캐시 쓰기).
 COPY --from=builder /app/public ./public
+COPY --from=builder /app/docs/user-guide ./docs/user-guide
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # 서버 로그를 한 줄 JSON 으로 바꾸는 로거. Next 보다 먼저 올라가야 기동 로그까지 잡힌다(posselect-shell#20).
