@@ -1,9 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { Button, Field, Input, Tag } from "@posselect/ui";
+import {
+  AdminColumns,
+  AdminPageHeader,
+  AdminPanel,
+  Button,
+  Dialog,
+  Field,
+  Input,
+  Tag,
+  Toast,
+} from "@posselect/ui";
 import { REASON_CODES, SELLER_STATUS_LABEL, allowedActions, type SellerStatus } from "@/lib/sellers";
 
 type Seller = {
@@ -46,6 +56,11 @@ const EDITABLE = [
 ] as const;
 type EditKey = (typeof EDITABLE)[number][0];
 
+type ConfirmAction =
+  | { kind: "transition"; to: string; actionLabel: string; needsReason: boolean; danger?: boolean }
+  | { kind: "resetPassword" }
+  | { kind: "issueAccount" };
+
 function label(status: string | null) {
   if (!status) return "-";
   return SELLER_STATUS_LABEL[status as SellerStatus]?.label ?? status;
@@ -85,12 +100,32 @@ export default function SellerDetailPage() {
   const [account, setAccount] = useState<Account | null | undefined>(undefined);
   const [issued, setIssued] = useState<{ username: string; initialPassword: string } | null>(null);
   const [reasonCode, setReasonCode] = useState("");
+  const [reasonError, setReasonError] = useState("");
   const [reasonNote, setReasonNote] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<EditKey, string>>>({});
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+  const [error, setError] = useState("");
+  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((text: string) => {
+    setToast(text);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   const apply = useCallback((l: Loaded | null) => {
-    if (!l) return setMessage({ kind: "error", text: "판매자를 불러오지 못했습니다." });
+    if (!l) {
+      setError("판매자를 불러오지 못했습니다.");
+      return;
+    }
     setDetail(l.detail);
     setForm(l.form);
     setAccount(l.account);
@@ -110,37 +145,79 @@ export default function SellerDetailPage() {
   }, [id, apply]);
 
   if (!detail || !form) {
-    return <div className="max-w-3xl mx-auto p-6">{message ? <p role="alert">{message.text}</p> : <p>불러오는 중...</p>}</div>;
+    return (
+      <div className="admin-stack">
+        {error ? (
+          <div
+            role="alert"
+            className="text-sm p-3"
+            style={{
+              background: "var(--color-danger-bg)",
+              color: "var(--color-danger)",
+              border: "1px solid var(--color-danger)",
+            }}
+          >
+            {error}
+          </div>
+        ) : (
+          <p className="text-sm text-muted">불러오는 중...</p>
+        )}
+      </div>
+    );
   }
+
   const { seller, documents, history } = detail;
   const actions = allowedActions(seller.status);
   const reason = REASON_CODES.find((r) => r.code === reasonCode);
 
-  const transition = async (to: string, needsReason: boolean) => {
-    setMessage(null);
-    if (needsReason && !reasonCode) return setMessage({ kind: "error", text: "사유를 먼저 선택해 주세요." });
-    if (!confirm(`${label(seller.status)} → ${label(to)} 로 바꿀까요?`)) return;
+  const requestTransition = (to: string, actionLabel: string, needsReason: boolean, danger?: boolean) => {
+    setError("");
+    if (needsReason && !reasonCode) {
+      setReasonError("사유를 먼저 선택해 주세요.");
+      return;
+    }
+    setReasonError("");
+    setConfirmAction({ kind: "transition", to, actionLabel, needsReason, danger });
+  };
+
+  const executeTransition = async (to: string, needsReason: boolean) => {
+    setError("");
     setBusy(true);
     try {
       const res = await fetch(`/api/admin/sellers/${id}/transition`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ toStatus: to, reasonCode: needsReason ? reasonCode : null, reasonNote: needsReason ? reasonNote : null }),
+        body: JSON.stringify({
+          toStatus: to,
+          reasonCode: needsReason ? reasonCode : null,
+          reasonNote: needsReason ? reasonNote : null,
+        }),
       });
-      if (!res.ok) return setMessage({ kind: "error", text: await errorText(res, "상태를 바꾸지 못했습니다.") });
+      if (!res.ok) {
+        setError(await errorText(res, "상태를 바꾸지 못했습니다."));
+        return;
+      }
       setReasonCode("");
       setReasonNote("");
-      setMessage({ kind: "ok", text: `${label(to)}(으)로 바꿨습니다.` });
+      showToast(`${label(to)}(으)로 바꿨습니다.`);
       await load();
     } finally {
       setBusy(false);
+      setConfirmAction(null);
     }
   };
 
   const save = async () => {
-    setMessage(null);
-    const missing = EDITABLE.filter(([k, , req]) => req && !form[k].trim());
-    if (missing.length) return setMessage({ kind: "error", text: `필수 항목을 입력해 주세요: ${missing.map(([, l]) => l).join(", ")}` });
+    setError("");
+    const nextErrors: Partial<Record<EditKey, string>> = {};
+    for (const [k, l, req] of EDITABLE) {
+      if (req && !form[k].trim()) {
+        nextErrors[k] = `${l}을(를) 입력해 주세요.`;
+      }
+    }
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
+
     setBusy(true);
     try {
       const body = Object.fromEntries(EDITABLE.map(([k, , req]) => [k, req ? form[k].trim() : form[k].trim() || null]));
@@ -149,199 +226,390 @@ export default function SellerDetailPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      if (!res.ok) return setMessage({ kind: "error", text: "저장하지 못했습니다. 입력값을 확인해 주세요." });
-      setMessage({ kind: "ok", text: "판매자 정보를 저장했습니다." });
+      if (!res.ok) {
+        setError("저장하지 못했습니다. 입력값을 확인해 주세요.");
+        return;
+      }
+      showToast("판매자 정보를 저장했습니다.");
       await load();
     } finally {
       setBusy(false);
     }
   };
 
-  const resetPassword = async () => {
-    setMessage(null);
-    if (!confirm("비밀번호를 새로 발급할까요? 기존 비밀번호로는 더 이상 로그인할 수 없습니다.")) return;
+  const executeResetPassword = async () => {
+    setError("");
     setBusy(true);
     try {
       const res = await fetch(`/api/admin/sellers/${id}/account`, { method: "PUT" });
-      if (!res.ok) return setMessage({ kind: "error", text: await errorText(res, "비밀번호를 재발급하지 못했습니다.") });
+      if (!res.ok) {
+        setError(await errorText(res, "비밀번호를 재발급하지 못했습니다."));
+        return;
+      }
       const r = await res.json();
       setIssued({ username: r.account.username, initialPassword: r.initialPassword });
+      showToast("비밀번호를 새로 발급했습니다.");
     } finally {
       setBusy(false);
+      setConfirmAction(null);
     }
   };
 
-  const issue = async () => {
-    setMessage(null);
-    if (!confirm(`${seller.email} 로 파트너 계정을 발급할까요? 초기 비밀번호는 이 화면에서 한 번만 보입니다.`)) return;
+  const executeIssueAccount = async () => {
+    setError("");
     setBusy(true);
     try {
       const res = await fetch(`/api/admin/sellers/${id}/account`, { method: "POST" });
-      if (!res.ok) return setMessage({ kind: "error", text: await errorText(res, "계정을 발급하지 못했습니다.") });
+      if (!res.ok) {
+        setError(await errorText(res, "계정을 발급하지 못했습니다."));
+        return;
+      }
       const r = await res.json();
       setIssued({ username: r.account.username, initialPassword: r.initialPassword });
       setAccount(r.account);
+      showToast("파트너 계정을 발급했습니다.");
     } finally {
       setBusy(false);
+      setConfirmAction(null);
     }
   };
 
-  return (
-    <div className="max-w-3xl mx-auto p-6 flex flex-col gap-8">
-      <div>
-        <Link href="/admin/sellers" className="text-sm">
-          ← 판매자 목록
-        </Link>
-        <div className="flex items-center gap-3 mt-2">
-          <h1 className="text-2xl font-bold">{seller.name}</h1>
-          <Tag variant={SELLER_STATUS_LABEL[seller.status]?.variant ?? "neutral"}>{label(seller.status)}</Tag>
-          <span className="text-sm text-muted">{seller.type === "FIRST_PARTY" ? "자사" : "공급사"} · #{seller.id}</span>
-        </div>
-      </div>
+  const handleConfirmAction = () => {
+    if (!confirmAction) return;
+    if (confirmAction.kind === "transition") {
+      return executeTransition(confirmAction.to, confirmAction.needsReason);
+    }
+    if (confirmAction.kind === "resetPassword") {
+      return executeResetPassword();
+    }
+    return executeIssueAccount();
+  };
 
-      {message && (
-        <p role={message.kind === "error" ? "alert" : "status"} style={{ color: message.kind === "error" ? "var(--color-danger)" : "var(--color-success)" }}>
-          {message.text}
+  const renderConfirmDialog = () => {
+    if (!confirmAction) return null;
+    if (confirmAction.kind === "transition") {
+      const isTerminated = confirmAction.to === "TERMINATED";
+      const isSuspended = confirmAction.to === "SUSPENDED";
+      return (
+        <Dialog
+          title="판매자 상태 변경"
+          onClose={() => !busy && setConfirmAction(null)}
+          actions={
+            <>
+              <Button type="button" onClick={() => setConfirmAction(null)} disabled={busy}>
+                취소
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={busy}
+                style={
+                  confirmAction.danger
+                    ? {
+                        background: "var(--color-danger)",
+                        borderColor: "var(--color-danger)",
+                        color: "var(--color-panel)",
+                      }
+                    : undefined
+                }
+                onClick={handleConfirmAction}
+              >
+                {busy ? "처리 중..." : confirmAction.actionLabel}
+              </Button>
+            </>
+          }
+        >
+          <div className="admin-stack">
+            <p>
+              「{seller.name}」의 상태를 <strong>{label(seller.status)}</strong> →{" "}
+              <strong>{label(confirmAction.to)}</strong>(으)로 바꿀까요?
+            </p>
+            {isTerminated && <p style={{ color: "var(--color-danger)" }}>계약 해지는 되돌릴 수 없습니다.</p>}
+            {isSuspended && (
+              <p className="text-sm text-muted">
+                정지 중에는 파트너가 상품을 등록·수정할 수 없고 쇼핑몰에서는 판매 중단으로 표시됩니다.
+              </p>
+            )}
+            {confirmAction.needsReason && reason && (
+              <p className="text-sm p-2" style={{ background: "var(--color-neutral-100)" }}>
+                사유: {reason.label}
+              </p>
+            )}
+          </div>
+        </Dialog>
+      );
+    }
+    if (confirmAction.kind === "resetPassword") {
+      return (
+        <Dialog
+          title="비밀번호 재발급"
+          onClose={() => !busy && setConfirmAction(null)}
+          actions={
+            <>
+              <Button type="button" onClick={() => setConfirmAction(null)} disabled={busy}>
+                취소
+              </Button>
+              <Button type="button" variant="primary" disabled={busy} onClick={handleConfirmAction}>
+                {busy ? "발급 중..." : "재발급"}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            「{seller.name}」({account?.username ?? seller.email})의 비밀번호를 새로 발급할까요?
+            기존 비밀번호로는 더 이상 로그인할 수 없습니다.
+          </p>
+        </Dialog>
+      );
+    }
+    return (
+      <Dialog
+        title="파트너 계정 발급"
+        onClose={() => !busy && setConfirmAction(null)}
+        actions={
+          <>
+            <Button type="button" onClick={() => setConfirmAction(null)} disabled={busy}>
+              취소
+            </Button>
+            <Button type="button" variant="primary" disabled={busy} onClick={handleConfirmAction}>
+              {busy ? "발급 중..." : "발급"}
+            </Button>
+          </>
+        }
+      >
+        <p>
+          「{seller.name}」에 <strong>{seller.email}</strong> 로 파트너 계정을 발급할까요? 초기
+          비밀번호는 이 화면에서 한 번만 보입니다.
         </p>
+      </Dialog>
+    );
+  };
+
+  return (
+    <div className="admin-stack">
+      <AdminPageHeader
+        back={{ label: "판매자 목록", href: "/admin/sellers" }}
+        title={seller.name}
+        status={<Tag variant={SELLER_STATUS_LABEL[seller.status]?.variant ?? "neutral"}>{label(seller.status)}</Tag>}
+        description={`${seller.type === "FIRST_PARTY" ? "자사" : "공급사"} · #${seller.id}`}
+        linkComponent={Link}
+      />
+
+      {error && (
+        <div
+          role="alert"
+          className="text-sm p-3"
+          style={{
+            background: "var(--color-danger-bg)",
+            color: "var(--color-danger)",
+            border: "1px solid var(--color-danger)",
+          }}
+        >
+          {error}
+        </div>
       )}
 
-      {/* 1) 심사 — 상태 전이 */}
-      <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-bold">심사</h2>
-        {actions.length === 0 ? (
-          <p className="text-sm text-muted">이 상태에서는 할 수 있는 조치가 없습니다.</p>
-        ) : (
+      <AdminColumns
+        side={
           <>
-            {actions.some((a) => a.needsReason) && (
-              <div className="flex flex-col gap-2">
-                <Field label="사유 (반려·정지·해지 시 필수)">
-                  <select className="input" value={reasonCode} onChange={(e) => setReasonCode(e.target.value)}>
-                    <option value="">선택하세요</option>
-                    {REASON_CODES.map((r) => (
-                      <option key={r.code} value={r.code}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                {reason && (
-                  <p className="text-sm p-2" style={{ background: "var(--color-neutral-100)" }}>
-                    판매자에게 전달될 문구: {reason.message}
+            {/* 1) 심사 — 상태 전이 */}
+            <AdminPanel title="심사">
+              <div className="admin-stack">
+                {actions.length === 0 ? (
+                  <p className="text-sm text-muted">이 상태에서는 할 수 있는 조치가 없습니다.</p>
+                ) : (
+                  <>
+                    {actions.some((a) => a.needsReason) && (
+                      <div className="admin-stack">
+                        <Field label="사유 (반려·정지·해지 시 필수)" error={reasonError}>
+                          <select
+                            className={`input ${reasonError ? "input-error" : ""}`}
+                            aria-invalid={Boolean(reasonError)}
+                            value={reasonCode}
+                            onChange={(e) => {
+                              setReasonCode(e.target.value);
+                              if (reasonError) setReasonError("");
+                            }}
+                          >
+                            <option value="">선택하세요</option>
+                            {REASON_CODES.map((r) => (
+                              <option key={r.code} value={r.code}>
+                                {r.label}
+                              </option>
+                            ))}
+                          </select>
+                        </Field>
+                        {reason && (
+                          <p className="text-sm p-2" style={{ background: "var(--color-neutral-100)" }}>
+                            판매자에게 전달될 문구: {reason.message}
+                          </p>
+                        )}
+                        <Field label="보충 설명 (선택)">
+                          <Input value={reasonNote} maxLength={500} onChange={(e) => setReasonNote(e.target.value)} />
+                        </Field>
+                      </div>
+                    )}
+                    <div className="flex gap-2 flex-wrap">
+                      {actions.map((a) => (
+                        <Button
+                          key={a.to}
+                          type="button"
+                          variant={a.danger ? "secondary" : "primary"}
+                          disabled={busy}
+                          style={a.danger ? { color: "var(--color-danger)" } : undefined}
+                          onClick={() => requestTransition(a.to, a.label, a.needsReason, a.danger)}
+                        >
+                          {a.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            </AdminPanel>
+
+            {/* 2) 파트너 계정 */}
+            <AdminPanel title="파트너 계정">
+              <div className="admin-stack">
+                {account === undefined && <p className="text-sm text-muted">계정 정보를 확인하지 못했습니다.</p>}
+                {account && (
+                  <p className="text-sm">
+                    발급됨: <b>{account.username}</b> {account.enabled ? "" : "(비활성)"} — partner.posselect.com 로그인 아이디
                   </p>
                 )}
-                <Field label="보충 설명 (선택)">
-                  <Input value={reasonNote} maxLength={500} onChange={(e) => setReasonNote(e.target.value)} />
-                </Field>
+                {account && account.username !== seller.email.trim().toLowerCase() && (
+                  <p className="text-sm" style={{ color: "var(--color-warning)" }}>
+                    판매자 이메일({seller.email})이 로그인 아이디와 다릅니다 — 이메일을 바꿔도 로그인 아이디는 자동으로 바뀌지 않습니다.
+                  </p>
+                )}
+                {account && (
+                  <div>
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => setConfirmAction({ kind: "resetPassword" })}
+                    >
+                      비밀번호 재발급
+                    </Button>
+                  </div>
+                )}
+                {issued && (
+                  <div
+                    className="p-3 text-sm"
+                    style={{
+                      background: "var(--color-warning-bg)",
+                      color: "var(--color-warning)",
+                      border: "1px solid var(--color-warning)",
+                    }}
+                  >
+                    <p>
+                      아이디 <b>{issued.username}</b> / 초기 비밀번호{" "}
+                      <b style={{ fontFamily: "monospace" }}>{issued.initialPassword}</b>
+                    </p>
+                    <p className="mt-1">이 비밀번호는 다시 볼 수 없습니다. 판매자에게 안전한 경로로 전달하세요.</p>
+                  </div>
+                )}
+                {account === null && seller.status === "ACTIVE" && (
+                  <div>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      disabled={busy}
+                      onClick={() => setConfirmAction({ kind: "issueAccount" })}
+                    >
+                      파트너 계정 발급
+                    </Button>
+                  </div>
+                )}
+                {account === null && seller.status !== "ACTIVE" && (
+                  <p className="text-sm text-muted">운영 중(승인)이 되면 계정을 발급할 수 있습니다.</p>
+                )}
               </div>
-            )}
-            <div className="flex gap-2 flex-wrap">
-              {actions.map((a) => (
-                <Button
-                  key={a.to}
-                  type="button"
-                  variant={a.danger ? "secondary" : "primary"}
-                  disabled={busy}
-                  style={a.danger ? { color: "var(--color-danger)" } : undefined}
-                  onClick={() => transition(a.to, a.needsReason)}
+            </AdminPanel>
+
+            {/* 5) 상태 이력 */}
+            <AdminPanel title="상태 이력">
+              {history.length === 0 ? (
+                <p className="text-sm text-muted">아직 상태 변경 이력이 없습니다.</p>
+              ) : (
+                <ol className="text-sm flex flex-col gap-2 m-0 p-0 list-none">
+                  {history.map((h) => (
+                    <li key={h.id}>
+                      <div>
+                        {label(h.fromStatus)} → <b>{label(h.toStatus)}</b>
+                      </div>
+                      <div className="admin-sub">
+                        {new Date(h.createdAt).toLocaleString("ko-KR")} · {h.changedBy}
+                        {h.reasonCode && ` · 사유: ${REASON_CODES.find((r) => r.code === h.reasonCode)?.label ?? h.reasonCode}`}
+                        {h.reasonNote && ` (${h.reasonNote})`}
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </AdminPanel>
+          </>
+        }
+      >
+        {/* 3) 기본 정보 + 판매 설정 */}
+        <AdminPanel title="기본 정보 · 판매 설정">
+          <div className="admin-stack">
+            <div className="admin-form">
+              {EDITABLE.map(([k, l, req]) => (
+                <Field
+                  key={k}
+                  label={l}
+                  required={req}
+                  error={fieldErrors[k]}
+                  className={k === "address" || k === "shippingOriginAddress" || k === "returnAddress" ? "wide" : ""}
                 >
-                  {a.label}
-                </Button>
+                  <Input
+                    value={form[k]}
+                    onChange={(e) => {
+                      setForm({ ...form, [k]: e.target.value });
+                      if (fieldErrors[k]) {
+                        setFieldErrors((prev) => {
+                          const next = { ...prev };
+                          delete next[k];
+                          return next;
+                        });
+                      }
+                    }}
+                  />
+                </Field>
               ))}
             </div>
-          </>
-        )}
-      </section>
-
-      {/* 2) 파트너 계정 */}
-      <section className="flex flex-col gap-2">
-        <h2 className="text-xl font-bold">파트너 계정</h2>
-        {account === undefined && <p className="text-sm text-muted">계정 정보를 확인하지 못했습니다.</p>}
-        {account && (
-          <p className="text-sm">
-            발급됨: <b>{account.username}</b> {account.enabled ? "" : "(비활성)"} — partner.posselect.com 로그인 아이디
-          </p>
-        )}
-        {account && account.username !== seller.email.trim().toLowerCase() && (
-          <p className="text-sm" style={{ color: "var(--color-warning)" }}>
-            판매자 이메일({seller.email})이 로그인 아이디와 다릅니다 — 이메일을 바꿔도 로그인 아이디는 자동으로 바뀌지 않습니다.
-          </p>
-        )}
-        {account && (
-          <div>
-            <Button type="button" variant="secondary" disabled={busy} onClick={resetPassword}>
-              비밀번호 재발급
-            </Button>
+            <div>
+              <Button type="button" variant="primary" disabled={busy} onClick={save}>
+                {busy ? "저장 중..." : "저장"}
+              </Button>
+            </div>
           </div>
-        )}
-        {issued && (
-          <div className="p-3 text-sm" style={{ background: "var(--color-warning-bg, var(--color-neutral-100))" }}>
-            <p>
-              아이디 <b>{issued.username}</b> / 초기 비밀번호 <b style={{ fontFamily: "monospace" }}>{issued.initialPassword}</b>
+        </AdminPanel>
+
+        {/* 4) 서류 */}
+        <AdminPanel title="제출 서류">
+          {documents.length === 0 ? (
+            <p className="text-sm text-muted">
+              제출된 서류가 없습니다. (파트너 서류 업로드 경로는 아직 없다 — 후속 과제)
             </p>
-            <p className="mt-1">이 비밀번호는 다시 볼 수 없습니다. 판매자에게 안전한 경로로 전달하세요.</p>
-          </div>
-        )}
-        {account === null && seller.status === "ACTIVE" && (
-          <div>
-            <Button type="button" variant="primary" disabled={busy} onClick={issue}>
-              파트너 계정 발급
-            </Button>
-          </div>
-        )}
-        {account === null && seller.status !== "ACTIVE" && (
-          <p className="text-sm text-muted">운영 중(승인)이 되면 계정을 발급할 수 있습니다.</p>
-        )}
-      </section>
+          ) : (
+            <ul className="text-sm flex flex-col gap-1 m-0 p-0 list-none">
+              {documents.map((d) => (
+                <li key={d.id}>
+                  {d.docType} · {d.fileKey} · 발급일 {d.issuedAt ?? "-"} · {d.verifiedAt ? "확인됨" : "미확인"}
+                  {d.rejectReason ? ` · 반려: ${d.rejectReason}` : ""}
+                </li>
+              ))}
+            </ul>
+          )}
+        </AdminPanel>
+      </AdminColumns>
 
-      {/* 3) 기본 정보 + 판매 설정 */}
-      <section className="flex flex-col gap-3">
-        <h2 className="text-xl font-bold">기본 정보 · 판매 설정</h2>
-        {EDITABLE.map(([k, l, req]) => (
-          <Field key={k} label={l} required={req}>
-            <Input value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
-          </Field>
-        ))}
-        <div>
-          <Button type="button" variant="primary" disabled={busy} onClick={save}>
-            저장
-          </Button>
-        </div>
-      </section>
+      {renderConfirmDialog()}
 
-      {/* 4) 서류 */}
-      <section className="flex flex-col gap-2">
-        <h2 className="text-xl font-bold">제출 서류</h2>
-        {documents.length === 0 ? (
-          <p className="text-sm text-muted">제출된 서류가 없습니다. (파트너 서류 업로드 경로는 아직 없다 — 후속 과제)</p>
-        ) : (
-          <ul className="text-sm">
-            {documents.map((d) => (
-              <li key={d.id}>
-                {d.docType} · {d.fileKey} · 발급일 {d.issuedAt ?? "-"} · {d.verifiedAt ? "확인됨" : "미확인"}
-                {d.rejectReason ? ` · 반려: ${d.rejectReason}` : ""}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {/* 5) 상태 이력 */}
-      <section className="flex flex-col gap-2">
-        <h2 className="text-xl font-bold">상태 이력</h2>
-        {history.length === 0 ? (
-          <p className="text-sm text-muted">아직 상태 변경 이력이 없습니다.</p>
-        ) : (
-          <ol className="text-sm flex flex-col gap-1">
-            {history.map((h) => (
-              <li key={h.id}>
-                {new Date(h.createdAt).toLocaleString("ko-KR")} · {label(h.fromStatus)} → <b>{label(h.toStatus)}</b> · {h.changedBy}
-                {h.reasonCode && ` · 사유: ${REASON_CODES.find((r) => r.code === h.reasonCode)?.label ?? h.reasonCode}`}
-                {h.reasonNote && ` (${h.reasonNote})`}
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+      {toast && <Toast variant="success">{toast}</Toast>}
     </div>
   );
 }
