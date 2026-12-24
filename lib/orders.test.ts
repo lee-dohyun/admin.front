@@ -1,15 +1,23 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type OrderDetail,
+  canMarkDelivered,
   canRefund,
+  canRegisterShipment,
   emptyFilter,
+  extractApiError,
   filterError,
   orderQuery,
+  orderRangeText,
+  orderTabHref,
   orderTimeline,
   parseOrderQuery,
   refundReasonError,
   remainingRefund,
+  shipmentError,
+  submitBulkShipments,
   toOrderPage,
+  validateBulkShipments,
 } from "./orders";
 
 describe("orderQuery / parseOrderQuery", () => {
@@ -29,6 +37,13 @@ describe("orderQuery / parseOrderQuery", () => {
   it("모르는 상태값·음수·소수 페이지는 버린다", () => {
     expect(parseOrderQuery(new URLSearchParams("status=HACKED&page=-1"))).toEqual(emptyFilter);
     expect(parseOrderQuery(new URLSearchParams("page=1.5")).page).toBe(0);
+  });
+  it("탭 링크는 검색어·기간을 유지하고 첫 페이지로 되돌린다", () => {
+    const f = { status: "PAID", from: "2026-10-01", to: "2026-10-31", q: "김하나", page: 2 };
+    expect(orderTabHref(f, "SHIPPED")).toBe(
+      "/admin/orders?status=SHIPPED&from=2026-10-01&to=2026-10-31&q=%EA%B9%80%ED%95%98%EB%82%98",
+    );
+    expect(orderTabHref(emptyFilter, "")).toBe("/admin/orders");
   });
 });
 
@@ -52,10 +67,86 @@ describe("toOrderPage", () => {
   });
 });
 
-describe("canRefund", () => {
-  it("결제 전·취소·환불 완료는 막는다 — order.api refundOrder 와 같은 규칙", () => {
+describe("상태별 액션 가능 여부", () => {
+  it("운송장 등록은 결제 완료이고 기존 운송장이 없을 때만 가능하다", () => {
+    expect(canRegisterShipment("PAID", null)).toBe(true);
+    expect(canRegisterShipment("PAID", { carrier: "CJ", trackingNumber: "1", status: "SHIPPED", shippedAt: null, deliveredAt: null })).toBe(false);
+    expect(canRegisterShipment("PREPARING", null)).toBe(false);
+    expect(canRegisterShipment("SHIPPED", null)).toBe(false);
+  });
+  it("배송완료 처리는 배송중 상태에서만 가능하다", () => {
+    expect(canMarkDelivered("SHIPPED", null)).toBe(true);
+    expect(canMarkDelivered("PAID", null)).toBe(false);
+    expect(canMarkDelivered("SHIPPED", { carrier: "CJ", trackingNumber: "1", status: "DELIVERED", shippedAt: null, deliveredAt: null })).toBe(false);
+  });
+  it("결제 전·취소·환불 완료는 환불을 막는다 — order.api refundOrder 와 같은 규칙", () => {
     expect(["CREATED", "CANCELLED", "REFUNDED"].map(canRefund)).toEqual([false, false, false]);
     expect(["PAID", "SHIPPED", "DELIVERED"].map(canRefund)).toEqual([true, true, true]);
+  });
+});
+
+describe("운송장 검증·일괄 등록", () => {
+  it("택배사와 운송장번호는 필수이며 50자 이내여야 한다", () => {
+    expect(shipmentError(" ", "123")).toBe("택배사와 운송장번호를 입력하세요.");
+    expect(shipmentError("CJ대한통운", " ")).toBe("택배사와 운송장번호를 입력하세요.");
+    expect(shipmentError("가".repeat(51), "123")).toBe("택배사와 운송장번호는 50자 이내로 입력하세요.");
+    expect(shipmentError("CJ대한통운", "1234567890")).toBeNull();
+  });
+
+  it("일괄 검증은 주문별 누락 오류를 분리해 돌려준다", () => {
+    const errors = validateBulkShipments(
+      [
+        { orderId: 1, ordererName: "김하나" },
+        { orderId: 2, ordererName: "이두리" },
+      ],
+      {
+        1: { carrier: "CJ대한통운", trackingNumber: "111" },
+        2: { carrier: "한진택배", trackingNumber: "" },
+      },
+    );
+    expect(errors).toEqual({ 2: "택배사와 운송장번호를 입력하세요." });
+  });
+
+  it("extractApiError 는 JSON message·error·평문·빈 본문을 처리한다", async () => {
+    expect(await extractApiError(new Response('{"message":"이미 출고됨"}', { status: 409 }), "기본")).toBe("이미 출고됨");
+    expect(await extractApiError(new Response('{"error":"Conflict"}', { status: 409 }), "기본")).toBe("Conflict");
+    expect(await extractApiError(new Response("평문 오류", { status: 400 }), "기본")).toBe("평문 오류");
+    expect(await extractApiError(new Response("", { status: 500 }), "기본")).toBe("기본");
+  });
+
+  it("submitBulkShipments 는 주문별 운송장을 각각 호출하고 부분 실패를 분리한다", async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("{}", { status: 200 }))
+      .mockResolvedValueOnce(new Response('{"message":"이미 배송이 등록된 주문입니다."}', { status: 409 }));
+
+    const result = await submitBulkShipments(
+      [
+        { orderId: 101, ordererName: "김하나" },
+        { orderId: 102, ordererName: "이두리" },
+      ],
+      {
+        101: { carrier: " CJ대한통운 ", trackingNumber: " 1111 " },
+        102: { carrier: " 한진택배 ", trackingNumber: " 2222 " },
+      },
+      fetchMock,
+    );
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenNthCalledWith(1, "/api/admin/orders/101/shipment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ carrier: "CJ대한통운", trackingNumber: "1111" }),
+    });
+    expect(fetchMock).toHaveBeenNthCalledWith(2, "/api/admin/orders/102/shipment", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ carrier: "한진택배", trackingNumber: "2222" }),
+    });
+    expect(result).toEqual({
+      succeededIds: [101],
+      failed: [{ orderId: 102, error: "이미 배송이 등록된 주문입니다." }],
+    });
   });
 });
 
@@ -68,6 +159,29 @@ describe("refundReasonError", () => {
   });
   it("정상", () => {
     expect(refundReasonError("품절로 전체 환불")).toBeNull();
+  });
+});
+
+describe("orderRangeText", () => {
+  it("전체 건수와 현재 범위를 표기한다", () => {
+    expect(orderRangeText({ page: 0, size: 20, totalElements: 0, content: [] })).toBe("0건");
+    expect(
+      orderRangeText({
+        page: 1,
+        size: 20,
+        totalElements: 25,
+        content: Array.from({ length: 5 }, (_, i) => ({
+          id: i,
+          customerEmail: null,
+          ordererName: "a",
+          ordererPhone: "010",
+          status: "PAID",
+          totalPrice: 1000,
+          itemCount: 1,
+          createdAt: "2026-12-24T00:00:00",
+        })),
+      }),
+    ).toBe("25건 중 21–25");
   });
 });
 
