@@ -1,3 +1,4 @@
+import type { AdminWorkItem } from "@posselect/ui";
 import {
   AUTH_API_URL,
   ORDER_API_URL,
@@ -5,6 +6,7 @@ import {
   adminHeaders,
 } from "./backend";
 import { type MenuItem, type Role, adminMenus, filterMenus, hasPermission } from "./menu";
+import type { AdminOrder } from "./orders";
 
 /**
  * 운영 홈(`/admin`) 대기 업무 위젯 및 바로가기 도메인 로직.
@@ -384,4 +386,133 @@ export async function loadDashboardData(
   return Promise.all(
     permitted.map((widget) => fetchSingleWidget(widget, token, fetchImpl)),
   );
+}
+
+/** 운영 홈 「최근 주문」 패널 조회 건수. */
+export const RECENT_ORDERS_LIMIT = 5;
+
+/** 운영 홈 「최근 주문」 패널 조회에 필요한 역할(`/admin/orders` 규칙과 동일). */
+export const RECENT_ORDERS_REQUIRED_ROLES: Role[] = ["ORDER_MANAGER", "SYSTEM_ADMIN"];
+
+/** 최근 주문 조회 결과. 조회 실패를 빈 목록으로 숨기지 않기 위해 상태를 분리한다. */
+export type RecentOrdersResult =
+  | { status: "ok"; orders: AdminOrder[] }
+  | { status: "error" };
+
+/**
+ * 로그인 직원이 운영 홈에서 최근 주문을 조회할 수 있는지 판별한다.
+ *
+ * 권한 없는 직원의 요청 시 `order-api`를 호출하지 않아 403 오류와 불필요한 감사 로그를
+ * 방지하기 위해 `loadRecentOrders` 호출 전 사전 검사로 사용한다.
+ *
+ * @author leedohyun
+ * @since 2026-12-24
+ * @see {@link https://github.com/lee-dohyun/admin.front/issues/122}
+ */
+export function canViewRecentOrders(
+  userRoles?: Role[],
+  userAttributes?: Record<string, string | string[]>,
+): boolean {
+  return hasPermission(RECENT_ORDERS_REQUIRED_ROLES, userRoles, undefined, userAttributes);
+}
+
+function isAdminOrderList(value: unknown): value is AdminOrder[] {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item) =>
+        typeof item === "object" &&
+        item !== null &&
+        typeof (item as { id?: unknown }).id === "number",
+    )
+  );
+}
+
+/**
+ * 주문 목록 응답(`AdminOrderPage` 또는 레거시 배열)에서 최근 주문 배열을 추출한다.
+ *
+ * 응답 형식이 예상과 다르면 빈 목록으로 추측하지 않고 `null`을 반환해
+ * 호출부가 「조회 실패」 상태를 정확히 노출하게 한다.
+ *
+ * @author leedohyun
+ * @since 2026-12-24
+ * @see {@link https://github.com/lee-dohyun/admin.front/issues/122}
+ */
+export function parseRecentOrders(data: unknown): AdminOrder[] | null {
+  if (isAdminOrderList(data)) {
+    return data.slice(0, RECENT_ORDERS_LIMIT);
+  }
+  if (data && typeof data === "object") {
+    const content = (data as { content?: unknown }).content;
+    if (isAdminOrderList(content)) {
+      return content.slice(0, RECENT_ORDERS_LIMIT);
+    }
+  }
+  return null;
+}
+
+/**
+ * 주문 권한이 있는 직원에 한해 최근 주문 5건을 서버에서 조회한다.
+ *
+ * 주문 권한이 없으면 `order-api`를 호출하지 않고 `null`을 반환한다.
+ * 백엔드 오류·타임아웃·응답 형식 불일치는 빈 배열로 바꾸지 않고 `{ status: "error" }`로 반환한다.
+ *
+ * @author leedohyun
+ * @since 2026-12-24
+ * @see {@link https://github.com/lee-dohyun/admin.front/issues/122}
+ */
+export async function loadRecentOrders(
+  userRoles: Role[] | undefined,
+  userAttributes: Record<string, string | string[]> | undefined,
+  token: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<RecentOrdersResult | null> {
+  if (!canViewRecentOrders(userRoles, userAttributes)) {
+    return null;
+  }
+
+  const url = `${ORDER_API_URL}/api/orders?page=0&size=${RECENT_ORDERS_LIMIT}`;
+  try {
+    const signal =
+      typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+        ? AbortSignal.timeout(DASHBOARD_FETCH_TIMEOUT_MS)
+        : undefined;
+    const res = await fetchImpl(url, {
+      headers: adminHeaders(token),
+      cache: "no-store",
+      signal,
+    });
+    if (!res.ok) {
+      return { status: "error" };
+    }
+    const orders = parseRecentOrders(await res.json());
+    if (orders === null) {
+      return { status: "error" };
+    }
+    return { status: "ok", orders };
+  } catch {
+    return { status: "error" };
+  }
+}
+
+/**
+ * 대기 큐 위젯(`kind === "queue"`)을 `@posselect/ui` `AdminWorkQueue` 항목으로 변환한다.
+ *
+ * `kind === "total"`(전체 등록 상품 등)은 대기 업무가 아니므로 제외해
+ * 전체 건수가 처리 대기 건수로 오인되지 않게 한다. 조회 실패는 `count: null`로 유지한다.
+ *
+ * @author leedohyun
+ * @since 2026-12-24
+ * @see {@link https://github.com/lee-dohyun/admin.front/issues/122}
+ */
+export function toAdminWorkItems(widgets: DashboardWidgetState[]): AdminWorkItem[] {
+  return widgets
+    .filter((widget) => widget.kind === "queue")
+    .map((widget) => ({
+      id: widget.id,
+      label: widget.title,
+      description: widget.description,
+      href: widget.href,
+      count: widget.result.status === "ok" ? widget.result.count : null,
+    }));
 }

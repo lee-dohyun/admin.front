@@ -2,14 +2,26 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { BlueprintCorners, EmptyState, Tag } from "@posselect/ui";
+import {
+  AdminPageHeader,
+  AdminPanel,
+  AdminWorkQueue,
+  EmptyState,
+  Table,
+  Tag,
+} from "@posselect/ui";
 import { verifyAdminToken } from "@/lib/auth";
+import { serverTime } from "@/lib/claims";
 import {
   type DashboardWidgetState,
+  type RecentOrdersResult,
   getQuickLinks,
   getStaffRoleLabels,
   loadDashboardData,
+  loadRecentOrders,
+  toAdminWorkItems,
 } from "@/lib/dashboard";
+import { orderStatusLabel, orderStatusVariant, won } from "@/lib/orders";
 
 export const dynamic = "force-dynamic";
 
@@ -17,64 +29,136 @@ export const metadata: Metadata = {
   title: "운영 홈 | 관리자",
 };
 
+const ORDER_DATE_FORMATTER = new Intl.DateTimeFormat("ko-KR", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
 /**
- * 위젯 조회 결과에 맞는 상태 배지를 렌더링한다.
+ * 주문 일시 문자열을 한국 시간(KST) 표시 문구로 변환한다.
  *
- * 조회 실패와 0건을 시각적으로 명확히 구분해, 데이터가 없거나 일시 오류가 난 경우를
- * "대기 없음(0건)"으로 오인하지 않도록 한다.
+ * 서버 컴포넌트는 컨테이너 기본 시간대(UTC)에서 실행되므로 시간대를 고정해
+ * 주문 관리 화면과 동일한 날짜를 보여 준다.
  */
-function WidgetStatusTag({ widget }: Readonly<{ widget: DashboardWidgetState }>) {
-  if (widget.result.status === "error") {
-    return <Tag variant="danger">조회 실패</Tag>;
-  }
-  if (widget.kind === "total") {
-    return <Tag variant="neutral">현황</Tag>;
-  }
-  if (widget.result.count > 0) {
-    return <Tag variant="warning">처리 필요</Tag>;
-  }
-  return <Tag variant="success">대기 없음</Tag>;
+function formatOrderDate(createdAt: string): string {
+  const date = serverTime(createdAt);
+  if (Number.isNaN(date.getTime())) return createdAt;
+  return ORDER_DATE_FORMATTER.format(date);
 }
 
 /**
- * 위젯 건수 표시 영역. 실패 시 0으로 추정하지 않고 실패 안내를 노출한다.
+ * 대기 여부가 아닌 전체 현황 지표(예: 전체 등록 상품) 영역.
+ *
+ * `AdminWorkQueue`에 섞으면 등록 상품 수 전체가 처리 대기 업무처럼 오인되므로
+ * 별도 「현황」 패널에 분리해 표시한다.
+ *
+ * @author leedohyun
+ * @since 2026-12-24
+ * @see {@link https://github.com/lee-dohyun/admin.front/issues/122}
  */
-function WidgetCount({ widget }: Readonly<{ widget: DashboardWidgetState }>) {
-  if (widget.result.status === "error") {
+function TotalSummaryPanel({
+  widgets,
+}: Readonly<{ widgets: DashboardWidgetState[] }>) {
+  return (
+    <AdminPanel title="현황" flush>
+      <ul className="admin-queue-list">
+        {widgets.map((widget) => (
+          <li key={widget.id}>
+            <Link className="admin-queue-item" href={widget.href}>
+              <span className="admin-queue-text">
+                <span className="admin-queue-label">{widget.title}</span>
+                <span className="admin-queue-desc">{widget.description}</span>
+              </span>
+              {widget.result.status === "error" ? (
+                <span className="admin-queue-error">조회 실패</span>
+              ) : (
+                <span className="admin-queue-count">
+                  {widget.result.count.toLocaleString("ko-KR")}
+                  <small>건</small>
+                </span>
+              )}
+              <span className="admin-queue-arrow" aria-hidden="true">
+                →
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </AdminPanel>
+  );
+}
+
+/**
+ * 최근 주문 패널 본문. 조회 실패와 0건을 명확히 구분한다.
+ *
+ * @author leedohyun
+ * @since 2026-12-24
+ * @see {@link https://github.com/lee-dohyun/admin.front/issues/122}
+ */
+function RecentOrdersBody({ result }: Readonly<{ result: RecentOrdersResult }>) {
+  if (result.status === "error") {
     return (
-      <div className="my-1">
-        <div
-          className="text-xl font-bold"
-          style={{ color: "var(--color-danger)" }}
-        >
+      <div className="admin-panel-body" role="alert">
+        <p className="m-0 font-bold" style={{ color: "var(--color-danger)" }}>
           조회 실패
-        </div>
-        <p className="text-xs text-muted m-0 mt-1">
-          일시적으로 건수를 불러오지 못했습니다.
+        </p>
+        <p className="m-0 mt-1 text-sm text-muted">
+          일시적으로 최근 주문을 불러오지 못했습니다.
         </p>
       </div>
     );
   }
+
+  if (result.orders.length === 0) {
+    return <p className="admin-queue-done text-muted">최근 주문이 없습니다.</p>;
+  }
+
   return (
-    <div
-      className="text-3xl font-bold tabular-nums my-1"
-      style={{ color: "var(--color-text)" }}
-    >
-      {widget.result.count.toLocaleString("ko-KR")}건
-    </div>
+    <Table className="admin-table">
+      <thead>
+        <tr>
+          <th>주문번호</th>
+          <th>주문일시</th>
+          <th>주문자</th>
+          <th className="num">금액</th>
+          <th>상태</th>
+        </tr>
+      </thead>
+      <tbody>
+        {result.orders.map((order) => (
+          <tr key={order.id}>
+            <td>
+              <Link href={`/admin/orders/${order.id}`}>#{order.id}</Link>
+            </td>
+            <td>{formatOrderDate(order.createdAt)}</td>
+            <td>{order.ordererName}</td>
+            <td className="num">{won(order.totalPrice)}</td>
+            <td>
+              <Tag variant={orderStatusVariant[order.status] ?? "neutral"}>
+                {orderStatusLabel[order.status] ?? order.status}
+              </Tag>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 
 /**
  * 역할별 관리자 운영 홈(`/admin`, Server Component).
  *
- * 로그인 직후 모든 역할이 403 없이 진입할 수 있는 공통 홈이다.
- * 검증된 `ADMIN_ACCESS_TOKEN`의 역할에 따라 접근 가능한 대기 업무 큐와 메뉴 바로가기만
- * 서버에서 렌더링·조회해 권한 없는 API 호출(403)을 원천 방지한다.
+ * 로그인 직후 처리해야 할 대기 업무를 먼저 보여 주고 0건 업무는 한 줄로 접는다.
+ * 주문 권한이 있는 직원에게는 최근 주문 5건을 함께 표시하며, 왼쪽 메뉴와 중복되는
+ * 「접근 가능한 운영 메뉴」 카드는 제거했다.
  *
  * @author leedohyun
- * @since 2026-12-22
- * @see {@link https://github.com/lee-dohyun/admin.front/issues/107}
+ * @since 2026-12-24
+ * @see {@link https://github.com/lee-dohyun/admin.front/issues/122}
  */
 export default async function AdminHomePage() {
   const cookieStore = await cookies();
@@ -87,16 +171,23 @@ export default async function AdminHomePage() {
 
   const roleLabels = getStaffRoleLabels(claims.roles);
   const quickLinks = getQuickLinks(claims.roles, claims.attributes);
-  const widgets = await loadDashboardData(claims.roles, claims.attributes, token);
+  const [widgets, recentOrders] = await Promise.all([
+    loadDashboardData(claims.roles, claims.attributes, token),
+    loadRecentOrders(claims.roles, claims.attributes, token),
+  ]);
   const displayName = claims.name ?? claims.email;
+  const queueItems = toAdminWorkItems(widgets);
+  const totalWidgets = widgets.filter((widget) => widget.kind === "total");
+  const hasNoAccess =
+    widgets.length === 0 && quickLinks.length === 0 && recentOrders === null;
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-6 sm:px-6 sm:py-8">
-      <header className="mb-6 pb-4" style={{ borderBottom: "1px solid var(--color-divider)" }}>
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-baseline sm:justify-between">
-          <h1 className="text-2xl font-bold m-0">운영 홈</h1>
-          <div className="flex items-center gap-2 flex-wrap text-sm min-w-0">
-            <span className="font-medium break-all">{displayName}</span>
+    <>
+      <AdminPageHeader
+        title="운영 홈"
+        description={
+          <span className="inline-flex items-center gap-2 flex-wrap">
+            <span>{displayName}</span>
             {roleLabels.length > 0 ? (
               roleLabels.map((label) => (
                 <Tag key={label} variant="accent">
@@ -106,15 +197,12 @@ export default async function AdminHomePage() {
             ) : (
               <Tag variant="neutral">할당된 운영 역할 없음</Tag>
             )}
-          </div>
-        </div>
-        <p className="text-sm text-muted mt-2 mb-0">
-          부여된 권한 범위의 대기 업무 현황과 바로가기를 확인할 수 있습니다.
-        </p>
-      </header>
+          </span>
+        }
+      />
 
-      {widgets.length === 0 && quickLinks.length === 0 ? (
-        <div className="py-8">
+      {hasNoAccess ? (
+        <div className="admin-panel">
           <EmptyState
             icon={<LockIcon />}
             title="접근 가능한 운영 메뉴가 없습니다"
@@ -122,77 +210,29 @@ export default async function AdminHomePage() {
           />
         </div>
       ) : (
-        <>
-          {widgets.length > 0 && (
-            <section aria-labelledby="dashboard-queues-heading" className="mb-8">
-              <h2 id="dashboard-queues-heading" className="text-lg font-bold mb-3">
-                대기 업무 현황
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                {widgets.map((widget) => (
-                  <article
-                    key={widget.id}
-                    className="card blueprint elev-sm"
-                    style={{ padding: "16px" }}
-                  >
-                    <BlueprintCorners />
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="card-kicker">{widget.kicker}</span>
-                      <WidgetStatusTag widget={widget} />
-                    </div>
-                    <h3 className="card-title m-0">{widget.title}</h3>
-                    <WidgetCount widget={widget} />
-                    <p className="card-body">{widget.description}</p>
-                    <div className="pt-2">
-                      <Link
-                        href={widget.href}
-                        className="btn btn-secondary"
-                        style={{ width: "100%" }}
-                      >
-                        {widget.linkLabel}
-                      </Link>
-                    </div>
-                  </article>
-                ))}
-              </div>
-            </section>
+        <div className="admin-stack">
+          {queueItems.length > 0 && (
+            <AdminPanel title="처리할 일" flush>
+              <AdminWorkQueue items={queueItems} linkComponent={Link} />
+            </AdminPanel>
           )}
 
-          {quickLinks.length > 0 && (
-            <section aria-labelledby="dashboard-menus-heading">
-              <h2 id="dashboard-menus-heading" className="text-lg font-bold mb-3">
-                접근 가능한 운영 메뉴
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {quickLinks.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    className="card blueprint elev-sm"
-                    style={{
-                      padding: "14px 16px",
-                      textDecoration: "none",
-                      color: "var(--color-text)",
-                    }}
-                  >
-                    <BlueprintCorners />
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="card-title m-0">{item.title}</span>
-                      <span aria-hidden="true" style={{ color: "var(--color-accent)" }}>
-                        →
-                      </span>
-                    </div>
-                    {item.description && (
-                      <p className="card-body">{item.description}</p>
-                    )}
-                  </Link>
-                ))}
-              </div>
-            </section>
+          {recentOrders !== null && (
+            <AdminPanel
+              title="최근 주문"
+              actions={<Link href="/admin/orders">전체 보기</Link>}
+              flush
+            >
+              <RecentOrdersBody result={recentOrders} />
+            </AdminPanel>
           )}
-        </>
+
+          {totalWidgets.length > 0 && (
+            <TotalSummaryPanel widgets={totalWidgets} />
+          )}
+        </div>
       )}
-    </div>
+    </>
   );
 }
 
