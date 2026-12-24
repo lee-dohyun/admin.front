@@ -1,7 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Field } from "@posselect/ui";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  AdminColumns,
+  AdminPageHeader,
+  AdminPanel,
+  Button,
+  Dialog,
+  Field,
+  Input,
+  Toast,
+} from "@posselect/ui";
 
 type Category = { id: number; name: string; parentId: number | null; sortOrder: number };
 
@@ -16,22 +25,53 @@ export default function CategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [name, setName] = useState("");
   const [parentId, setParentId] = useState<number | "">("");
+  const [createNameError, setCreateNameError] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   // 인라인 수정 중인 항목. null 이면 아무것도 수정 중이 아니다.
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editName, setEditName] = useState("");
+  const [editNameError, setEditNameError] = useState("");
   const [editParentId, setEditParentId] = useState<number | "">("");
 
-  const load = () => {
-    fetch("/api/admin/categories")
-      .then((res) => res.json())
+  const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((text: string) => {
+    setToast(text);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3000);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  const load = useCallback(() => {
+    fetch("/api/admin/categories", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : []))
       .then(setCategories)
       .catch(() => setCategories([]));
-  };
+  }, []);
 
-  useEffect(load, []);
+  useEffect(() => {
+    let stale = false;
+    fetch("/api/admin/categories", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (!stale) setCategories(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!stale) setCategories([]);
+      });
+    return () => {
+      stale = true;
+    };
+  }, []);
 
   const topLevel = categories.filter((c) => c.parentId == null);
   const childrenOf = (id: number) => categories.filter((c) => c.parentId === id);
@@ -47,9 +87,10 @@ export default function CategoriesPage() {
 
   const createCategory = async () => {
     if (!name.trim()) {
-      setError("카테고리 이름을 입력하세요.");
+      setCreateNameError("카테고리 이름을 입력하세요.");
       return;
     }
+    setCreateNameError("");
     setSaving(true);
     setError("");
     try {
@@ -59,8 +100,10 @@ export default function CategoriesPage() {
         body: JSON.stringify({ name, parentId: parentId === "" ? null : parentId }),
       });
       if (res.ok) {
+        const createdName = name.trim();
         setName("");
         setParentId("");
+        showToast(`「${createdName}」 카테고리를 추가했습니다.`);
         load();
       } else {
         setError(await readError(res, "카테고리 생성에 실패했습니다."));
@@ -73,7 +116,7 @@ export default function CategoriesPage() {
   /** PUT 은 전체 교체다 — 바꾸지 않는 필드도 현재값을 그대로 실어 보낸다. */
   const putCategory = async (
     target: Category,
-    changes: Partial<Pick<Category, "name" | "parentId" | "sortOrder">>
+    changes: Partial<Pick<Category, "name" | "parentId" | "sortOrder">>,
   ): Promise<boolean> => {
     const res = await fetch(`/api/admin/categories/${target.id}`, {
       method: "PUT",
@@ -93,6 +136,7 @@ export default function CategoriesPage() {
 
   const startEdit = (category: Category) => {
     setError("");
+    setEditNameError("");
     setEditingId(category.id);
     setEditName(category.name);
     setEditParentId(category.parentId ?? "");
@@ -100,9 +144,10 @@ export default function CategoriesPage() {
 
   const saveEdit = async (category: Category) => {
     if (!editName.trim()) {
-      setError("카테고리 이름을 입력하세요.");
+      setEditNameError("카테고리 이름을 입력하세요.");
       return;
     }
+    setEditNameError("");
     setSaving(true);
     setError("");
     try {
@@ -112,6 +157,7 @@ export default function CategoriesPage() {
       });
       if (ok) {
         setEditingId(null);
+        showToast("카테고리를 수정했습니다.");
         load();
       }
     } finally {
@@ -140,7 +186,8 @@ export default function CategoriesPage() {
     try {
       const ok = await putCategory(category, { sortOrder: neighbor.sortOrder });
       if (ok) {
-        await putCategory(neighbor, { sortOrder: category.sortOrder });
+        const okNeighbor = await putCategory(neighbor, { sortOrder: category.sortOrder });
+        if (okNeighbor) showToast("순서를 변경했습니다.");
       }
       load();
     } finally {
@@ -148,16 +195,20 @@ export default function CategoriesPage() {
     }
   };
 
-  const remove = async (category: Category) => {
-    if (!confirm(`"${category.name}" 카테고리를 삭제하시겠습니까?`)) return;
+  const confirmRemove = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
     setSaving(true);
     setError("");
     try {
-      const res = await fetch(`/api/admin/categories/${category.id}`, { method: "DELETE" });
+      const res = await fetch(`/api/admin/categories/${target.id}`, { method: "DELETE" });
       if (!res.ok) {
         // 하위 카테고리나 상품이 달려 있으면 백엔드가 409 와 함께 개수를 알려준다.
         setError(await readError(res, "삭제에 실패했습니다."));
+      } else {
+        showToast(`「${target.name}」 카테고리를 삭제했습니다.`);
       }
+      setDeleteTarget(null);
       load();
     } finally {
       setSaving(false);
@@ -170,37 +221,44 @@ export default function CategoriesPage() {
 
     if (isEditing) {
       return (
-        <div className="flex flex-col gap-2 py-2" style={{ paddingLeft: depth * 24 }}>
-          <input
-            className="input"
-            value={editName}
-            onChange={(e) => setEditName(e.target.value)}
-            aria-label="카테고리 이름"
-          />
-          <select
-            className="input"
-            value={editParentId}
-            onChange={(e) => setEditParentId(e.target.value === "" ? "" : Number(e.target.value))}
-            aria-label="상위 카테고리"
-          >
-            <option value="">없음 (최상위)</option>
-            {topLevel
-              // 자기 자신을 상위로 고르는 선택지는 아예 없앤다. 백엔드도 400 으로 막지만,
-              // 고를 수 없게 하는 편이 낫다.
-              .filter((top) => top.id !== category.id)
-              .map((top) => (
-                <option key={top.id} value={top.id}>
-                  {top.name}
-                </option>
-              ))}
-          </select>
+        <div
+          className="flex flex-col gap-2 py-3 px-5"
+          style={{ paddingLeft: 20 + depth * 24 }}
+        >
+          <Field label="카테고리 이름" error={editNameError}>
+            <Input
+              value={editName}
+              onChange={(e) => {
+                setEditName(e.target.value);
+                if (editNameError) setEditNameError("");
+              }}
+            />
+          </Field>
+          <Field label="상위 카테고리">
+            <select
+              className="input"
+              value={editParentId}
+              onChange={(e) => setEditParentId(e.target.value === "" ? "" : Number(e.target.value))}
+            >
+              <option value="">없음 (최상위)</option>
+              {topLevel
+                // 자기 자신을 상위로 고르는 선택지는 아예 없앤다. 백엔드도 400 으로 막지만,
+                // 고를 수 없게 하는 편이 낫다.
+                .filter((top) => top.id !== category.id)
+                .map((top) => (
+                  <option key={top.id} value={top.id}>
+                    {top.name}
+                  </option>
+                ))}
+            </select>
+          </Field>
           <div className="flex gap-2">
-            <button className="btn btn-primary" onClick={() => saveEdit(category)} disabled={saving}>
+            <Button type="button" variant="primary" onClick={() => saveEdit(category)} disabled={saving}>
               저장
-            </button>
-            <button className="btn btn-ghost" onClick={() => setEditingId(null)} disabled={saving}>
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setEditingId(null)} disabled={saving}>
               취소
-            </button>
+            </Button>
           </div>
         </div>
       );
@@ -208,98 +266,157 @@ export default function CategoriesPage() {
 
     return (
       <div
-        className="flex items-center justify-between gap-2 py-2"
-        style={{ paddingLeft: depth * 24 }}
+        className="flex items-center justify-between gap-2 py-2.5 px-5"
+        style={{ paddingLeft: 20 + depth * 24 }}
       >
         <span className={depth > 0 ? "text-muted" : "font-medium"}>
           {depth > 0 && "└ "}
           {category.name}
         </span>
         <div className="flex gap-1">
-          <button
-            className="btn btn-ghost"
+          <Button
+            type="button"
+            variant="ghost"
             onClick={() => move(category, -1)}
             disabled={saving || index === 0}
             aria-label={`${category.name} 위로`}
           >
             ↑
-          </button>
-          <button
-            className="btn btn-ghost"
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
             onClick={() => move(category, 1)}
             disabled={saving || index === siblings.length - 1}
             aria-label={`${category.name} 아래로`}
           >
             ↓
-          </button>
-          <button className="btn btn-ghost" onClick={() => startEdit(category)} disabled={saving}>
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => startEdit(category)} disabled={saving}>
             수정
-          </button>
-          <button
-            className="btn btn-ghost"
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
             style={{ color: "var(--color-danger)" }}
-            onClick={() => remove(category)}
+            onClick={() => setDeleteTarget(category)}
             disabled={saving}
           >
             삭제
-          </button>
+          </Button>
         </div>
       </div>
     );
   };
 
   return (
-    <div className="max-w-2xl mx-auto p-8">
-      <h1 className="text-2xl font-bold mb-6">카테고리 관리</h1>
+    <div className="admin-stack">
+      <AdminPageHeader
+        title="카테고리 관리"
+        description="순서를 바꾸면 헤더 카테고리 메뉴와 메인 섹션 순서에 그대로 반영됩니다."
+      />
 
       {error && (
-        <p className="text-sm mb-4" style={{ color: "var(--color-danger)" }} role="alert">
+        <div
+          role="alert"
+          className="text-sm p-3"
+          style={{
+            background: "var(--color-danger-bg)",
+            color: "var(--color-danger)",
+            border: "1px solid var(--color-danger)",
+          }}
+        >
           {error}
-        </p>
+        </div>
       )}
 
-      <ul className="flex flex-col mb-8">
-        {topLevel.map((top) => (
-          <li key={top.id} style={{ borderBottom: "1px solid var(--color-divider)" }}>
-            {renderRow(top, topLevel, 0)}
-            {childrenOf(top.id).map((child) => (
-              <div key={child.id}>{renderRow(child, childrenOf(top.id), 1)}</div>
+      <AdminColumns
+        side={
+          <AdminPanel title="새 카테고리 추가">
+            <div className="admin-stack">
+              <Field label="이름" required error={createNameError}>
+                <Input
+                  placeholder="예: 아우터, 상의"
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (createNameError) setCreateNameError("");
+                  }}
+                />
+              </Field>
+              <Field label="상위 카테고리 (선택)">
+                <select
+                  className="input"
+                  value={parentId}
+                  onChange={(e) => setParentId(e.target.value === "" ? "" : Number(e.target.value))}
+                >
+                  <option value="">없음 (최상위)</option>
+                  {topLevel.map((top) => (
+                    <option key={top.id} value={top.id}>
+                      {top.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <div>
+                <Button type="button" variant="primary" onClick={createCategory} disabled={saving}>
+                  {saving ? "처리 중..." : "추가"}
+                </Button>
+              </div>
+            </div>
+          </AdminPanel>
+        }
+      >
+        <AdminPanel title="카테고리 목록" flush>
+          <ul className="flex flex-col m-0 p-0 list-none">
+            {topLevel.map((top) => (
+              <li key={top.id} style={{ borderBottom: "1px solid var(--color-divider)" }}>
+                {renderRow(top, topLevel, 0)}
+                {childrenOf(top.id).map((child) => (
+                  <div key={child.id}>{renderRow(child, childrenOf(top.id), 1)}</div>
+                ))}
+              </li>
             ))}
-          </li>
-        ))}
-        {categories.length === 0 && <li className="text-muted">등록된 카테고리가 없습니다.</li>}
-      </ul>
+            {categories.length === 0 && (
+              <li className="text-muted text-sm py-6 px-5">등록된 카테고리가 없습니다.</li>
+            )}
+          </ul>
+        </AdminPanel>
+      </AdminColumns>
 
-      <div className="card blueprint elev-sm" style={{ padding: 16 }}>
-        <h3 className="mb-3">새 카테고리 추가</h3>
-        <div className="flex flex-col gap-3 mb-4">
-          <Field label="이름">
-            <input
-              className="input"
-              placeholder="예: 아우터, 상의"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </Field>
-          <Field label="상위 카테고리 (선택)">
-            <select
-              className="input"
-              value={parentId}
-              onChange={(e) => setParentId(e.target.value === "" ? "" : Number(e.target.value))}
-            >
-              <option value="">없음 (최상위)</option>
-              {topLevel.map((top) => (
-                <option key={top.id} value={top.id}>
-                  {top.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-        </div>
-        <button className="btn btn-primary" onClick={createCategory} disabled={saving}>
-          {saving ? "처리 중..." : "추가"}
-        </button>
-      </div>
+      {deleteTarget && (
+        <Dialog
+          title="카테고리 삭제"
+          onClose={() => !saving && setDeleteTarget(null)}
+          actions={
+            <>
+              <Button type="button" onClick={() => setDeleteTarget(null)} disabled={saving}>
+                취소
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={saving}
+                style={{
+                  background: "var(--color-danger)",
+                  borderColor: "var(--color-danger)",
+                  color: "var(--color-panel)",
+                }}
+                onClick={confirmRemove}
+              >
+                {saving ? "삭제 중..." : "삭제"}
+              </Button>
+            </>
+          }
+        >
+          <p>
+            「{deleteTarget.name}」 카테고리를 삭제할까요? 되돌릴 수 없습니다. 하위 카테고리나
+            연결된 상품이 있으면 삭제할 수 없습니다.
+          </p>
+        </Dialog>
+      )}
+
+      {toast && <Toast variant="success">{toast}</Toast>}
     </div>
   );
 }

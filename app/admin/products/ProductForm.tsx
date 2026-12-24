@@ -1,8 +1,23 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, Field, Input, Textarea } from "@posselect/ui";
+import {
+  AdminColumns,
+  AdminPageHeader,
+  AdminPanel,
+  AdminSaveBar,
+  Button,
+  Dialog,
+  Field,
+  Input,
+  Tag,
+  Textarea,
+  Toast,
+} from "@posselect/ui";
+import { PRODUCT_STATUS_LABEL, type ProductStatus } from "@/lib/products";
 
 type Category = { id: number; name: string; parentId: number | null };
 
@@ -30,6 +45,13 @@ type ProductFormValues = {
   brand: string;
 };
 
+type FieldKey = "categoryId" | "name" | "price" | "stockQuantity" | "listPrice";
+type FieldErrors = Partial<Record<FieldKey, string>>;
+
+type ToastState = { variant: "success" | "warning" | "danger"; text: string };
+
+const FORM_ID = "product-basic-form";
+
 const emptyValues: ProductFormValues = {
   categoryId: "",
   name: "",
@@ -45,31 +67,121 @@ const emptyValues: ProductFormValues = {
   brand: "",
 };
 
-export default function ProductForm({ productId }: { productId?: number }) {
+function isNonNegativeNumber(raw: string): boolean {
+  if (raw.trim() === "") return false;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0;
+}
+
+function validateProductValues(values: ProductFormValues, multiSku: boolean): FieldErrors {
+  const errors: FieldErrors = {};
+  if (values.categoryId === "") {
+    errors.categoryId = "카테고리를 선택해 주세요.";
+  }
+  if (!values.name.trim()) {
+    errors.name = "상품 이름을 입력해 주세요.";
+  }
+  if (!multiSku && !isNonNegativeNumber(values.price)) {
+    errors.price = "가격은 0 이상 숫자로 입력해 주세요.";
+  }
+  if (!multiSku && !isNonNegativeNumber(values.stockQuantity)) {
+    errors.stockQuantity = "재고는 0 이상 숫자로 입력해 주세요.";
+  }
+  if (values.listPrice.trim() !== "" && !isNonNegativeNumber(values.listPrice)) {
+    errors.listPrice = "정가는 0 이상 숫자로 입력해 주세요.";
+  }
+  return errors;
+}
+
+function parseErrorBody(raw: string, fallback: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  try {
+    const parsed = JSON.parse(trimmed) as { error?: string; message?: string };
+    return parsed.error || parsed.message || fallback;
+  } catch {
+    return trimmed.length <= 200 ? trimmed : fallback;
+  }
+}
+
+export default function ProductForm({
+  productId,
+  children,
+}: Readonly<{
+  productId?: number;
+  children?: ReactNode;
+}>) {
   const router = useRouter();
   const [categories, setCategories] = useState<Category[]>([]);
   const [values, setValues] = useState<ProductFormValues>(emptyValues);
+  const [baseline, setBaseline] = useState<ProductFormValues>(emptyValues);
+  const [productStatus, setProductStatus] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+  const [uploadErrors, setUploadErrors] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [pendingHref, setPendingHref] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // SKU가 2개 이상이면 price/stockQuantity는 활성 variant 중 최저가/합계일 뿐 어느 SKU의
   // 값도 아니다. 백엔드(product.api#47)도 이 경우 요청을 무시하므로, 여기서도 입력을 잠가
   // "저장했는데 안 바뀐다"는 혼란을 막는다 - 실제 수정은 아래 SKU 관리에서.
   const [multiSku, setMultiSku] = useState(false);
 
+  const showToast = useCallback((next: ToastState) => {
+    setToast(next);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 3500);
+  }, []);
+
   useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("created") === "1") {
+      params.delete("created");
+      const query = params.toString();
+      const search = query ? `?${query}` : "";
+      const nextUrl = `${window.location.pathname}${search}${window.location.hash}`;
+      window.history.replaceState(null, "", nextUrl);
+      const timer = setTimeout(() => showToast({ variant: "success", text: "상품을 등록했습니다." }), 0);
+      return () => clearTimeout(timer);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    let stale = false;
     fetch("/api/admin/categories")
-      .then((res) => res.json())
-      .then(setCategories)
-      .catch(() => setCategories([]));
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => {
+        if (!stale) setCategories(Array.isArray(data) ? data : []);
+      })
+      .catch(() => {
+        if (!stale) setCategories([]);
+      });
+    return () => {
+      stale = true;
+    };
   }, []);
 
   useEffect(() => {
     if (!productId) return;
-    fetch(`/api/admin/products/${productId}`)
-      .then((res) => res.json())
+    let stale = false;
+    fetch(`/api/admin/products/${productId}`, { cache: "no-store" })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(await res.text());
+        return res.json();
+      })
       .then((p) => {
-        setValues({
+        if (stale) return;
+        const loaded: ProductFormValues = {
           categoryId: p.category.id,
           name: p.name,
           description: p.description ?? "",
@@ -82,17 +194,87 @@ export default function ProductForm({ productId }: { productId?: number }) {
           shippingBadge: p.shippingBadge ?? "",
           freeShipping: Boolean(p.freeShipping),
           brand: p.brand ?? "",
-        });
+        };
+        setValues(loaded);
+        setBaseline(loaded);
+        setProductStatus(typeof p.status === "string" ? p.status : null);
         const activeVariantCount = (p.variants as { active: boolean }[]).filter((v) => v.active).length;
         setMultiSku(activeVariantCount > 1);
+        setLoadError("");
+      })
+      .catch(() => {
+        if (!stale) setLoadError("상품 정보를 불러오지 못했습니다.");
       });
+    return () => {
+      stale = true;
+    };
   }, [productId]);
+
+  const isDirty = useMemo(
+    () => JSON.stringify(values) !== JSON.stringify(baseline),
+    [values, baseline],
+  );
+
+  // 저장하지 않은 변경이 있을 때 탭 닫기·새로고침 경고
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty]);
+
+  // 저장하지 않은 변경이 있을 때 앱 내부 링크(뒤로 가기·사이드바 메뉴 등) 이동 가로채기
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleDocumentClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
+        return;
+      }
+      const target = e.target as Element | null;
+      const anchor = target?.closest("a[href]") as HTMLAnchorElement | null;
+      if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+      const rawHref = anchor.getAttribute("href");
+      if (!rawHref || rawHref.startsWith("#")) return;
+      const url = new URL(anchor.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      const next = `${url.pathname}${url.search}${url.hash}`;
+      if (current === next) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPendingHref(next);
+    };
+    document.addEventListener("click", handleDocumentClick, true);
+    return () => document.removeEventListener("click", handleDocumentClick, true);
+  }, [isDirty]);
+
+  const updateField = <K extends keyof ProductFormValues>(key: K, value: ProductFormValues[K]) => {
+    setValues((prev) => ({ ...prev, [key]: value }));
+    if (key in fieldErrors) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[key as FieldKey];
+        return next;
+      });
+    }
+  };
+
+  const handleReset = () => {
+    setValues(baseline);
+    setFieldErrors({});
+    setError("");
+    setUploadErrors([]);
+  };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
     setUploading(true);
+    setUploadErrors([]);
     try {
       const newUrls: string[] = [];
       const failures: string[] = [];
@@ -109,26 +291,26 @@ export default function ProductForm({ productId }: { productId?: number }) {
           const data = await res.json();
           newUrls.push(data.imageUrl);
         } else {
-          // 서버가 형식·크기 거부 사유를 준다(415/413) — 조용히 건너뛰지 않고 알린다.
+          // 서버가 형식·크기 거부 사유를 준다(415/413) — 조용히 건너뛰지 않고 화면 안에 알린다.
           const data = await res.json().catch(() => ({}));
           failures.push(`${files[i].name}: ${data.error ?? "업로드 실패"}`);
         }
       }
       if (failures.length > 0) {
-        alert(`일부 이미지를 올리지 못했습니다.\n${failures.join("\n")}`);
+        setUploadErrors(failures);
       }
       if (newUrls.length > 0) {
         setValues((prev) => ({
           ...prev,
           imageUrls: prev.imageUrls ? `${prev.imageUrls}\n${newUrls.join("\n")}` : newUrls.join("\n"),
         }));
+        showToast({ variant: "success", text: `이미지 ${newUrls.length}장을 올렸습니다.` });
       }
     } catch (err) {
       console.error(err);
-      alert("이미지 업로드에 실패했습니다.");
+      setUploadErrors(["이미지 업로드에 실패했습니다."]);
     } finally {
       setUploading(false);
-      // Reset input
       e.target.value = "";
     }
   };
@@ -136,6 +318,10 @@ export default function ProductForm({ productId }: { productId?: number }) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+    const validationErrors = validateProductValues(values, multiSku);
+    setFieldErrors(validationErrors);
+    if (Object.keys(validationErrors).length > 0) return;
+
     setSaving(true);
     try {
       const body = JSON.stringify({
@@ -161,136 +347,309 @@ export default function ProductForm({ productId }: { productId?: number }) {
         },
       );
       if (!res.ok) {
-        setError("저장에 실패했습니다. 입력값을 확인해주세요.");
+        const message = parseErrorBody(
+          await res.text(),
+          "저장에 실패했습니다. 입력값을 확인해주세요.",
+        );
+        setError(message);
         return;
       }
-      router.push("/admin/products");
-      router.refresh();
+
+      if (productId) {
+        setBaseline(values);
+        showToast({ variant: "success", text: "상품을 저장했습니다." });
+        router.refresh();
+      } else {
+        const created = (await res.json().catch(() => null)) as { id?: number } | null;
+        setBaseline(values);
+        if (created?.id) {
+          router.push(`/admin/products/${created.id}/edit?created=1`);
+        } else {
+          router.push("/admin/products");
+        }
+        router.refresh();
+      }
+    } catch {
+      setError("저장에 실패했습니다. 입력값을 확인해주세요.");
     } finally {
       setSaving(false);
     }
   };
 
+  const statusMeta = productStatus
+    ? PRODUCT_STATUS_LABEL[productStatus as ProductStatus]
+    : undefined;
+  const headerTitle = productId ? (baseline.name || `상품 #${productId}`) : "상품 추가";
+  let saveBarMessage = "";
+  if (loadError) {
+    saveBarMessage = loadError;
+  } else if (isDirty) {
+    saveBarMessage = "저장하지 않은 변경이 있습니다.";
+  }
+
   return (
-    <form onSubmit={handleSubmit} className="flex flex-col gap-3 max-w-lg">
-      <Field label="카테고리">
-        <select
-          value={values.categoryId}
-          onChange={(e) => setValues({ ...values, categoryId: Number(e.target.value) })}
-          className="input"
-          required
+    <div className="admin-stack">
+      <AdminPageHeader
+        back={{ label: "상품 관리", href: "/admin/products" }}
+        title={headerTitle}
+        status={statusMeta ? <Tag variant={statusMeta.variant}>{statusMeta.label}</Tag> : undefined}
+        linkComponent={Link}
+      />
+
+      {loadError && (
+        <div
+          role="alert"
+          className="text-sm p-3"
+          style={{
+            background: "var(--color-danger-bg)",
+            color: "var(--color-danger)",
+            border: "1px solid var(--color-danger)",
+          }}
         >
-          <option value="" disabled>
-            선택하세요
-          </option>
-          {orderByHierarchy(categories).map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.parentId ? `　└ ${c.name}` : c.name}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field label="이름">
-        <Input
-          value={values.name}
-          onChange={(e) => setValues({ ...values, name: e.target.value })}
-          required
-        />
-      </Field>
-      <Field label="설명">
-        <Textarea
-          value={values.description}
-          onChange={(e) => setValues({ ...values, description: e.target.value })}
-          rows={4}
-        />
-      </Field>
-      <Field label="가격">
-        <Input
-          type="number"
-          min={0}
-          value={values.price}
-          onChange={(e) => setValues({ ...values, price: e.target.value })}
-          disabled={multiSku}
-          required
-        />
-      </Field>
-      <Field label="재고">
-        <Input
-          type="number"
-          min={0}
-          value={values.stockQuantity}
-          onChange={(e) => setValues({ ...values, stockQuantity: e.target.value })}
-          disabled={multiSku}
-          required
-        />
-      </Field>
-      {multiSku && (
-        <p className="text-sm text-muted">
-          SKU가 여러 개인 상품은 가격/재고를 여기서 수정할 수 없습니다. 아래 &quot;옵션 &amp; SKU
-          관리&quot;에서 SKU별로 수정하세요.
-        </p>
-      )}
-      <Field label="브랜드">
-        <Input
-          value={values.brand}
-          onChange={(e) => setValues({ ...values, brand: e.target.value })}
-        />
-      </Field>
-      <Field label="정가 (할인 전 가격 - 판매가보다 낮으면 할인율이 음수로 보입니다)">
-        <Input
-          type="number"
-          min={0}
-          value={values.listPrice}
-          onChange={(e) => setValues({ ...values, listPrice: e.target.value })}
-        />
-      </Field>
-      {/*
-        평점·리뷰 수 입력칸은 없앴다(admin.front#48) — 관리자가 직접 적는 평점은 실서비스에서 허위 표시가 된다.
-        값 자체는 불러온 그대로 저장 요청에 되돌려 보낸다: product.api 수정 API 는 null 을 "비우라"로
-        처리하므로, 안 보내면 수정 한 번에 기존 평점이 지워진다. 리뷰 기능이 생기면 집계값으로 바뀔 자리다.
-      */}
-      <Field label="배송 배지">
-        <select
-          value={values.shippingBadge}
-          onChange={(e) => setValues({ ...values, shippingBadge: e.target.value })}
-          className="input"
-        >
-          <option value="">없음</option>
-          {/* 자체 배지명(product.api#92, 2026-09-30 결정). 표시용이며 배송 약속과 연결돼 있지 않다. */}
-          <option value="최적 배송">최적 배송</option>
-        </select>
-      </Field>
-      {/* 무료배송 표시는 판매 정책의 「배송비」에서 정한다(admin.front#56) — 체크박스를 따로 두면 정책과 어긋났다.
-          값은 불러온 그대로 되돌려 보내고(정책이 없는 상품의 기존 값 보존), 정책이 있으면 서버가 정책에서 파생한다. */}
-      <p className="text-sm">
-        무료배송: {values.freeShipping ? "예" : "아니오"} — 아래 「판매 정책」의 「배송비」에서 정합니다.
-      </p>
-      <Field label="이미지 URL (한 줄에 하나씩)">
-        <div className="flex flex-col gap-2">
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            multiple
-            onChange={handleFileUpload}
-            disabled={uploading}
-            className="text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-semibold file:bg-[var(--color-accent)] file:text-white hover:file:opacity-90"
-          />
-          {uploading && <span className="text-sm text-gray-500">이미지 업로드 중...</span>}
-          <Textarea
-            value={values.imageUrls}
-            onChange={(e) => setValues({ ...values, imageUrls: e.target.value })}
-            rows={3}
-          />
+          {loadError}
         </div>
-      </Field>
-      {error && (
-        <p className="text-sm" style={{ color: "var(--color-danger)" }}>
-          {error}
-        </p>
       )}
-      <Button type="submit" variant="primary" block disabled={saving}>
-        {saving ? "저장 중..." : "저장"}
-      </Button>
-    </form>
+
+      {error && (
+        <div
+          role="alert"
+          className="text-sm p-3"
+          style={{
+            background: "var(--color-danger-bg)",
+            color: "var(--color-danger)",
+            border: "1px solid var(--color-danger)",
+          }}
+        >
+          {error}
+        </div>
+      )}
+
+      <AdminColumns
+        side={
+          <>
+            <AdminPanel title="분류">
+              <div className="admin-stack">
+                <Field label="카테고리" required error={fieldErrors.categoryId}>
+                  <select
+                    form={FORM_ID}
+                    aria-label="카테고리"
+                    value={values.categoryId}
+                    onChange={(e) =>
+                      updateField("categoryId", e.target.value ? Number(e.target.value) : "")
+                    }
+                    className={`input ${fieldErrors.categoryId ? "input-error" : ""}`}
+                    aria-invalid={Boolean(fieldErrors.categoryId)}
+                  >
+                    <option value="" disabled>
+                      선택하세요
+                    </option>
+                    {orderByHierarchy(categories).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.parentId ? `　└ ${c.name}` : c.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <Field label="브랜드">
+                  <Input
+                    form={FORM_ID}
+                    value={values.brand}
+                    onChange={(e) => updateField("brand", e.target.value)}
+                  />
+                </Field>
+              </div>
+            </AdminPanel>
+
+            <AdminPanel title="배송">
+              <div className="admin-stack">
+                <Field label="배송 배지">
+                  <select
+                    form={FORM_ID}
+                    aria-label="배송 배지"
+                    value={values.shippingBadge}
+                    onChange={(e) => updateField("shippingBadge", e.target.value)}
+                    className="input"
+                  >
+                    <option value="">없음</option>
+                    {/* 자체 배지명(product.api#92, 2026-09-30 결정). 표시용이며 배송 약속과 연결돼 있지 않다. */}
+                    <option value="최적 배송">최적 배송</option>
+                  </select>
+                </Field>
+                {/* 무료배송 표시는 판매 정책의 「배송비」에서 정한다(admin.front#56) — 체크박스를 따로 두면 정책과 어긋났다.
+                    값은 불러온 그대로 되돌려 보내고(정책이 없는 상품의 기존 값 보존), 정책이 있으면 서버가 정책에서 파생한다. */}
+                <p className="text-sm text-muted">
+                  무료배송: {values.freeShipping ? "예" : "아니오"} — 아래 「판매 정책」의 「배송비」에서 정합니다.
+                </p>
+              </div>
+            </AdminPanel>
+          </>
+        }
+      >
+        <form id={FORM_ID} onSubmit={handleSubmit} noValidate className="admin-stack">
+          <AdminPanel title="기본 정보">
+            <div className="admin-form">
+              <Field className="wide" label="이름" required error={fieldErrors.name}>
+                <Input
+                  value={values.name}
+                  onChange={(e) => updateField("name", e.target.value)}
+                />
+              </Field>
+              <Field className="wide" label="설명">
+                <Textarea
+                  value={values.description}
+                  onChange={(e) => updateField("description", e.target.value)}
+                  rows={5}
+                />
+              </Field>
+            </div>
+          </AdminPanel>
+
+          <AdminPanel title="가격과 재고">
+            <div className="admin-form">
+              <Field label="가격" required error={fieldErrors.price}>
+                <Input
+                  type="number"
+                  min={0}
+                  value={values.price}
+                  onChange={(e) => updateField("price", e.target.value)}
+                  disabled={multiSku}
+                />
+              </Field>
+              <Field
+                label="정가"
+                error={fieldErrors.listPrice}
+                helpText="할인 전 가격 — 판매가보다 낮으면 할인율이 음수로 보입니다."
+              >
+                <Input
+                  type="number"
+                  min={0}
+                  value={values.listPrice}
+                  onChange={(e) => updateField("listPrice", e.target.value)}
+                />
+              </Field>
+              <Field label="재고" required error={fieldErrors.stockQuantity}>
+                <Input
+                  type="number"
+                  min={0}
+                  value={values.stockQuantity}
+                  onChange={(e) => updateField("stockQuantity", e.target.value)}
+                  disabled={multiSku}
+                />
+              </Field>
+              {multiSku && (
+                <p className="wide text-sm text-muted">
+                  SKU가 여러 개인 상품은 가격/재고를 여기서 수정할 수 없습니다. 아래 &quot;옵션 &amp; SKU
+                  관리&quot;에서 SKU별로 수정하세요.
+                </p>
+              )}
+            </div>
+            {/*
+              평점·리뷰 수 입력칸은 없앴다(admin.front#48) — 관리자가 직접 적는 평점은 실서비스에서 허위 표시가 된다.
+              값 자체는 불러온 그대로 저장 요청에 되돌려 보낸다: product.api 수정 API 는 null 을 "비우라"로
+              처리하므로, 안 보내면 수정 한 번에 기존 평점이 지워진다. 리뷰 기능이 생기면 집계값으로 바뀔 자리다.
+            */}
+          </AdminPanel>
+
+          <AdminPanel title="이미지">
+            <div className="admin-stack">
+              <Field label="사진 파일 업로드" helpText="JPG, PNG, WEBP 형식, 장당 5MB 이하">
+                <input
+                  type="file"
+                  aria-label="사진 파일 업로드"
+                  accept="image/jpeg,image/png,image/webp"
+                  multiple
+                  onChange={handleFileUpload}
+                  disabled={uploading}
+                  className="text-sm text-muted file:mr-4 file:py-2 file:px-4 file:border-0 file:text-sm file:font-semibold file:bg-[var(--color-accent)] file:text-[var(--color-panel)] hover:file:opacity-90"
+                />
+              </Field>
+              {uploading && (
+                <p className="text-sm text-muted" role="status">
+                  이미지 업로드 중...
+                </p>
+              )}
+              {uploadErrors.length > 0 && (
+                <div
+                  role="alert"
+                  className="text-sm p-3"
+                  style={{
+                    background: "var(--color-danger-bg)",
+                    color: "var(--color-danger)",
+                    border: "1px solid var(--color-danger)",
+                  }}
+                >
+                  <p className="font-medium mb-1">일부 이미지를 올리지 못했습니다.</p>
+                  <ul className="list-disc pl-4">
+                    {uploadErrors.map((msg, idx) => (
+                      <li key={idx}>{msg}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              <Field label="이미지 URL (한 줄에 하나씩)" helpText="첫 줄이 대표 사진입니다.">
+                <Textarea
+                  value={values.imageUrls}
+                  onChange={(e) => updateField("imageUrls", e.target.value)}
+                  rows={4}
+                />
+              </Field>
+            </div>
+          </AdminPanel>
+        </form>
+
+        {children}
+      </AdminColumns>
+
+      <AdminSaveBar
+        message={
+          <span style={loadError ? { color: "var(--color-danger)" } : undefined}>
+            {saveBarMessage}
+          </span>
+        }
+      >
+        {isDirty && (
+          <Button type="button" onClick={handleReset} disabled={saving}>
+            되돌리기
+          </Button>
+        )}
+        <Button
+          type="submit"
+          form={FORM_ID}
+          variant="primary"
+          disabled={saving || uploading || Boolean(loadError)}
+        >
+          {saving ? "저장 중..." : "저장"}
+        </Button>
+      </AdminSaveBar>
+
+      {pendingHref && (
+        <Dialog
+          title="저장하지 않은 변경이 있습니다"
+          onClose={() => setPendingHref(null)}
+          actions={
+            <>
+              <Button type="button" onClick={() => setPendingHref(null)}>
+                계속 편집
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                onClick={() => {
+                  const dest = pendingHref;
+                  setPendingHref(null);
+                  router.push(dest);
+                }}
+              >
+                저장하지 않고 나가기
+              </Button>
+            </>
+          }
+        >
+          <p>이 화면을 나가면 저장하지 않은 변경 내용이 사라집니다.</p>
+        </Dialog>
+      )}
+
+      {toast && <Toast variant={toast.variant}>{toast.text}</Toast>}
+    </div>
   );
 }
