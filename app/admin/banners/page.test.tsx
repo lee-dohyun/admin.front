@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import AdminBannersPage from "./page";
 
@@ -11,6 +11,7 @@ const BANNER = {
 function stubServer() {
   const posts: { key: string; body: unknown }[] = [];
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    if (init?.method === "DELETE") return new Response(null, { status: 204 });
     if (init?.method !== "POST") return Response.json([BANNER]);
     posts.push({
       key: (init.headers as Record<string, string>)["Idempotency-Key"],
@@ -22,7 +23,10 @@ function stubServer() {
 }
 
 describe("배너 관리 화면", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
 
   it("목록과 노출 상태를 보여 준다", async () => {
     stubServer();
@@ -45,5 +49,29 @@ describe("배너 관리 화면", () => {
     expect(posts[0].key).toBeTruthy();
     expect(posts[1].key).toBe(posts[0].key);
     expect(posts[1].body).toMatchObject({ title: "겨울 기획전", bgColor: "var(--color-accent)", active: true });
+  });
+
+  it("삭제는 확인 대화상자를 거친다", async () => {
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) =>
+      init?.method === "DELETE" ? new Response(null, { status: 204 }) : Response.json([BANNER]),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    render(<AdminBannersPage />);
+    await screen.findByText("오픈 특별전");
+    fireEvent.click(screen.getByRole("button", { name: "삭제" }));
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("오픈 특별전");
+    expect(dialog).toHaveTextContent("되돌릴 수 없습니다");
+    fireEvent.click(within(dialog).getByRole("button", { name: "취소" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "삭제" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "삭제" }));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith("/api/admin/banners/9001", { method: "DELETE" }),
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent("배너를 삭제했습니다.");
   });
 });
