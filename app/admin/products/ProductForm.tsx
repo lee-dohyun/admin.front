@@ -17,7 +17,12 @@ import {
   Textarea,
   Toast,
 } from "@posselect/ui";
-import { PRODUCT_STATUS_LABEL, type ProductStatus } from "@/lib/products";
+import {
+  EDITABLE_PRODUCT_STATUSES,
+  PRODUCT_STATUS_LABEL,
+  isProductStatus,
+  type ProductStatus,
+} from "@/lib/products";
 
 type Category = { id: number; name: string; parentId: number | null };
 
@@ -38,11 +43,15 @@ type ProductFormValues = {
   stockQuantity: string;
   imageUrls: string;
   listPrice: string;
-  ratingAvg: string;
-  reviewCount: string;
   shippingBadge: string;
   freeShipping: boolean;
   brand: string;
+  status: ProductStatus | "";
+};
+
+type ReviewStats = {
+  ratingAvg: number | null;
+  reviewCount: number | null;
 };
 
 type FieldKey = "categoryId" | "name" | "price" | "stockQuantity" | "listPrice";
@@ -60,11 +69,10 @@ const emptyValues: ProductFormValues = {
   stockQuantity: "0",
   imageUrls: "",
   listPrice: "",
-  ratingAvg: "",
-  reviewCount: "",
   shippingBadge: "",
   freeShipping: false,
   brand: "",
+  status: "LIVE",
 };
 
 function isNonNegativeNumber(raw: string): boolean {
@@ -104,6 +112,17 @@ function parseErrorBody(raw: string, fallback: string): string {
   }
 }
 
+/**
+ * 관리자 상품 등록·수정 폼.
+ *
+ * 상품 상태(`LIVE`/`PAUSED`/`DRAFT`/`ARCHIVED`)를 여기서 직접 전환할 수 있게 해
+ * 삭제 없이 판매 중지·재개·임시저장·보관을 처리한다. 리뷰 집계(`ratingAvg`/`reviewCount`)는
+ * 서버 소유 값이므로 폼 상태와 저장 요청에서 제외하고 읽기 전용 안내로만 표시한다.
+ *
+ * @author leedohyun
+ * @since 2026-12-25
+ * @see {@link https://github.com/lee-dohyun/admin.front/issues/142}
+ */
 export default function ProductForm({
   productId,
   children,
@@ -115,7 +134,7 @@ export default function ProductForm({
   const [categories, setCategories] = useState<Category[]>([]);
   const [values, setValues] = useState<ProductFormValues>(emptyValues);
   const [baseline, setBaseline] = useState<ProductFormValues>(emptyValues);
-  const [productStatus, setProductStatus] = useState<string | null>(null);
+  const [reviewStats, setReviewStats] = useState<ReviewStats | null>(null);
   const [loadError, setLoadError] = useState("");
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
@@ -189,15 +208,17 @@ export default function ProductForm({
           stockQuantity: String(p.stockQuantity),
           imageUrls: (p.images as { imageUrl: string }[]).map((i) => i.imageUrl).join("\n"),
           listPrice: p.listPrice != null ? String(p.listPrice) : "",
-          ratingAvg: p.ratingAvg != null ? String(p.ratingAvg) : "",
-          reviewCount: p.reviewCount != null ? String(p.reviewCount) : "",
           shippingBadge: p.shippingBadge ?? "",
           freeShipping: Boolean(p.freeShipping),
           brand: p.brand ?? "",
+          status: isProductStatus(p.status) ? p.status : "",
         };
         setValues(loaded);
         setBaseline(loaded);
-        setProductStatus(typeof p.status === "string" ? p.status : null);
+        setReviewStats({
+          ratingAvg: typeof p.ratingAvg === "number" ? p.ratingAvg : null,
+          reviewCount: typeof p.reviewCount === "number" ? p.reviewCount : null,
+        });
         const activeVariantCount = (p.variants as { active: boolean }[]).filter((v) => v.active).length;
         setMultiSku(activeVariantCount > 1);
         setLoadError("");
@@ -324,7 +345,7 @@ export default function ProductForm({
 
     setSaving(true);
     try {
-      const body = JSON.stringify({
+      const payload: Record<string, unknown> = {
         categoryId: Number(values.categoryId),
         name: values.name,
         description: values.description || null,
@@ -332,12 +353,15 @@ export default function ProductForm({
         stockQuantity: Number(values.stockQuantity),
         imageUrls: values.imageUrls.split("\n").map((s) => s.trim()).filter(Boolean),
         listPrice: values.listPrice ? Number(values.listPrice) : null,
-        ratingAvg: values.ratingAvg ? Number(values.ratingAvg) : null,
-        reviewCount: values.reviewCount ? Number(values.reviewCount) : null,
         shippingBadge: values.shippingBadge || null,
         freeShipping: values.freeShipping,
         brand: values.brand || null,
-      });
+      };
+      // 리뷰 집계(ratingAvg/reviewCount)는 서버가 관리하므로 의도적으로 전송하지 않는다(admin.front#142).
+      if (values.status !== "") {
+        payload.status = values.status;
+      }
+      const body = JSON.stringify(payload);
       const res = await fetch(
         productId ? `/api/admin/products/${productId}` : "/api/admin/products",
         {
@@ -376,10 +400,17 @@ export default function ProductForm({
     }
   };
 
-  const statusMeta = productStatus
-    ? PRODUCT_STATUS_LABEL[productStatus as ProductStatus]
-    : undefined;
+  const statusMeta =
+    productId && baseline.status
+      ? PRODUCT_STATUS_LABEL[baseline.status]
+      : undefined;
   const headerTitle = productId ? (baseline.name || `상품 #${productId}`) : "상품 추가";
+  const formattedRating =
+    reviewStats?.ratingAvg != null ? reviewStats.ratingAvg.toFixed(1) : "-";
+  const reviewSummaryText =
+    reviewStats && reviewStats.reviewCount && reviewStats.reviewCount > 0
+      ? `리뷰 집계(읽기 전용): 평점 ${formattedRating} · 리뷰 ${reviewStats.reviewCount.toLocaleString("ko-KR")}건`
+      : "리뷰 집계(읽기 전용): 등록된 리뷰 없음";
   let saveBarMessage = "";
   if (loadError) {
     saveBarMessage = loadError;
@@ -427,6 +458,37 @@ export default function ProductForm({
       <AdminColumns
         side={
           <>
+            <AdminPanel title="노출 설정">
+              <div className="admin-stack">
+                <Field
+                  label="판매 상태"
+                  helpText="「판매 중」인 상품만 쇼핑몰에 노출됩니다."
+                >
+                  <select
+                    form={FORM_ID}
+                    aria-label="판매 상태"
+                    value={values.status}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      if (isProductStatus(next)) updateField("status", next);
+                    }}
+                    className="input"
+                  >
+                    {values.status === "" && (
+                      <option value="" disabled>
+                        상태를 선택하세요
+                      </option>
+                    )}
+                    {EDITABLE_PRODUCT_STATUSES.map((status) => (
+                      <option key={status} value={status}>
+                        {PRODUCT_STATUS_LABEL[status].label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+            </AdminPanel>
+
             <AdminPanel title="분류">
               <div className="admin-stack">
                 <Field label="카테고리" required error={fieldErrors.categoryId}>
@@ -544,10 +606,12 @@ export default function ProductForm({
               )}
             </div>
             {/*
-              평점·리뷰 수 입력칸은 없앴다(admin.front#48) — 관리자가 직접 적는 평점은 실서비스에서 허위 표시가 된다.
-              값 자체는 불러온 그대로 저장 요청에 되돌려 보낸다: product.api 수정 API 는 null 을 "비우라"로
-              처리하므로, 안 보내면 수정 한 번에 기존 평점이 지워진다. 리뷰 기능이 생기면 집계값으로 바뀔 자리다.
+              평점·리뷰 수는 서버 집계 전용이므로 폼 상태와 저장 요청에서 완전히 뺐다(admin.front#142).
+              수정 화면에서는 현재 값만 읽기 전용으로 참고 표시한다.
             */}
+            {productId && reviewStats && (
+              <p className="text-sm text-muted mt-3 mb-0">{reviewSummaryText}</p>
+            )}
           </AdminPanel>
 
           <AdminPanel title="이미지">

@@ -18,7 +18,13 @@ import {
   Toast,
 } from "@posselect/ui";
 import CsvImportModal from "./CsvImportModal";
-import { PRODUCT_PAGE_SIZE, PRODUCT_STATUS_LABEL, type ProductStatus } from "@/lib/products";
+import {
+  PRODUCT_PAGE_SIZE,
+  PRODUCT_STATUS_LABEL,
+  buildProductStatusUpdatePayload,
+  type ProductDetailForUpdate,
+  type ProductStatus,
+} from "@/lib/products";
 
 type ProductSummary = {
   id: number;
@@ -92,6 +98,32 @@ function ProductsFallback() {
   );
 }
 
+type StatusActionTarget = {
+  product: ProductSummary;
+  nextStatus: "PAUSED" | "LIVE";
+};
+
+const STATUS_ACTION_COPY = {
+  PAUSED: {
+    buttonLabel: "판매 중지",
+    dialogTitle: "판매 중지 확인",
+    confirmLabel: "판매 중지",
+    busyLabel: "처리 중…",
+    question: (name: string) => `「${name}」 상품을 판매 중지할까요?`,
+    description: "판매 중지하면 쇼핑몰 목록과 상세에서 보이지 않습니다. 언제든 「판매 재개」로 다시 노출할 수 있습니다.",
+    success: (name: string) => `「${name}」 상품을 판매 중지했습니다.`,
+  },
+  LIVE: {
+    buttonLabel: "판매 재개",
+    dialogTitle: "판매 재개 확인",
+    confirmLabel: "판매 재개",
+    busyLabel: "처리 중…",
+    question: (name: string) => `「${name}」 상품의 판매를 재개할까요?`,
+    description: "판매 재개하면 쇼핑몰 목록과 상세에 다시 노출됩니다.",
+    success: (name: string) => `「${name}」 상품의 판매를 재개했습니다.`,
+  },
+} as const;
+
 export default function AdminProductsPage() {
   return (
     <Suspense fallback={<ProductsFallback />}>
@@ -119,6 +151,9 @@ function AdminProductsContent() {
   const [isCsvModalOpen, setIsCsvModalOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<ProductSummary | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [statusTarget, setStatusTarget] = useState<StatusActionTarget | null>(null);
+  const [changingStatus, setChangingStatus] = useState(false);
+  const [statusError, setStatusError] = useState("");
   const [actionError, setActionError] = useState("");
   const [toastMessage, setToastMessage] = useState("");
 
@@ -189,6 +224,37 @@ function AdminProductsContent() {
       setActionError("상품을 삭제하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
     } finally {
       setDeleting(false);
+    }
+  };
+
+  const confirmStatusChange = async () => {
+    if (!statusTarget || changingStatus) return;
+    setChangingStatus(true);
+    setStatusError("");
+    const { product, nextStatus } = statusTarget;
+    try {
+      const detailRes = await fetch(`/api/admin/products/${product.id}`, { cache: "no-store" });
+      if (!detailRes.ok) {
+        setStatusError("상품 상세 정보를 불러오지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+        return;
+      }
+      const detail = (await detailRes.json()) as ProductDetailForUpdate;
+      const putRes = await fetch(`/api/admin/products/${product.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildProductStatusUpdatePayload(detail, nextStatus)),
+      });
+      if (!putRes.ok) {
+        setStatusError("상품 상태를 변경하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+        return;
+      }
+      setStatusTarget(null);
+      setToastMessage(STATUS_ACTION_COPY[nextStatus].success(product.name));
+      reload();
+    } catch {
+      setStatusError("상품 상태를 변경하지 못했습니다. 잠시 뒤 다시 시도해 주세요.");
+    } finally {
+      setChangingStatus(false);
     }
   };
 
@@ -347,7 +413,31 @@ function AdminProductsContent() {
                     <td>{p.sellerName}</td>
                     <td className="num">{p.price.toLocaleString("ko-KR")}원</td>
                     <td className="num">{p.stockQuantity.toLocaleString("ko-KR")}</td>
-                    <td style={{ textAlign: "right" }}>
+                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                      {p.status === "LIVE" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStatusError("");
+                            setStatusTarget({ product: p, nextStatus: "PAUSED" });
+                          }}
+                          className="btn btn-ghost"
+                        >
+                          판매 중지
+                        </button>
+                      )}
+                      {p.status === "PAUSED" && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStatusError("");
+                            setStatusTarget({ product: p, nextStatus: "LIVE" });
+                          }}
+                          className="btn btn-ghost"
+                        >
+                          판매 재개
+                        </button>
+                      )}
                       <Link href={`/admin/products/${p.id}/edit`} className="btn btn-ghost">
                         수정
                       </Link>
@@ -383,6 +473,55 @@ function AdminProductsContent() {
           </>
         )}
       </AdminPanel>
+
+      {statusTarget && (
+        <Dialog
+          title={STATUS_ACTION_COPY[statusTarget.nextStatus].dialogTitle}
+          onClose={() => {
+            if (!changingStatus) {
+              setStatusError("");
+              setStatusTarget(null);
+            }
+          }}
+          actions={
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={changingStatus}
+                onClick={() => {
+                  setStatusError("");
+                  setStatusTarget(null);
+                }}
+              >
+                취소
+              </Button>
+              <Button
+                type="button"
+                variant="primary"
+                disabled={changingStatus}
+                onClick={confirmStatusChange}
+              >
+                {changingStatus
+                  ? STATUS_ACTION_COPY[statusTarget.nextStatus].busyLabel
+                  : STATUS_ACTION_COPY[statusTarget.nextStatus].confirmLabel}
+              </Button>
+            </>
+          }
+        >
+          <p className="m-0">
+            <strong>{STATUS_ACTION_COPY[statusTarget.nextStatus].question(statusTarget.product.name)}</strong>
+          </p>
+          <p className="mt-2 mb-0 text-muted text-sm">
+            {STATUS_ACTION_COPY[statusTarget.nextStatus].description}
+          </p>
+          {statusError && (
+            <p role="alert" className="mt-3 mb-0 text-sm" style={{ color: "var(--color-danger)" }}>
+              {statusError}
+            </p>
+          )}
+        </Dialog>
+      )}
 
       {deleteTarget && (
         <Dialog

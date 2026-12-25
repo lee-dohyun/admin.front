@@ -138,6 +138,7 @@ export const adminMenus: MenuItem[] = [
     href: "/admin/business-inquiries",
     section: "판매자",
     iconKey: "businessInquiries",
+    queueWidgetId: "received-business-inquiries",
     apiPrefixes: ["/api/admin/business-inquiries"],
     requiredRoles: ["PARTNER", "SYSTEM_ADMIN"],
   },

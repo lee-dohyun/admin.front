@@ -72,10 +72,11 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
       ]);
     });
 
-    it("PARTNER는 입점 심사·심사 중 판매자 위젯만 본다", () => {
+    it("PARTNER는 입점 심사·심사 중 판매자·접수된 입점·광고 문의 위젯만 본다", () => {
       expect(getPermittedWidgets(["PARTNER"]).map((w) => w.id)).toEqual([
         "pending-sellers",
         "reviewing-sellers",
+        "received-business-inquiries",
       ]);
     });
 
@@ -204,6 +205,32 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(widgets).toHaveLength(1);
       expect(widgets[0].result).toEqual({ status: "ok", count: 3 });
+    });
+
+    it("PARTNER는 product-api 판매자 엔드포인트와 auth-api 접수 입점·광고 문의 엔드포인트를 호출한다 (#142)", async () => {
+      const fetchMock = vi.fn(async (input: FetchInput) => {
+        const url = String(input);
+        if (url === `${PRODUCT_API_URL}/api/sellers?status=SUBMITTED`) {
+          return new Response(JSON.stringify([{ id: 1 }]), { status: 200 });
+        }
+        if (url === `${PRODUCT_API_URL}/api/sellers?status=IN_REVIEW`) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (url === `${AUTH_API_URL}/api/admin/business-inquiries?status=RECEIVED&page=0&size=1`) {
+          return new Response("[]", {
+            status: 200,
+            headers: { "Content-Type": "application/json", "X-Total-Count": "5" },
+          });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }) as unknown as typeof fetch;
+
+      const widgets = await loadDashboardData(["PARTNER"], undefined, "staff-jwt", fetchMock);
+      expect(widgets.map((w) => [w.id, w.result])).toEqual([
+        ["pending-sellers", { status: "ok", count: 1 }],
+        ["reviewing-sellers", { status: "ok", count: 0 }],
+        ["received-business-inquiries", { status: "ok", count: 5 }],
+      ]);
     });
 
     it("일부 백엔드 호출이 실패(500 또는 네트워크 오류)해도 다른 카드는 정상 표시되고 실패 카드는 error로 남는다", async () => {

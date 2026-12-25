@@ -197,6 +197,20 @@ export const DASHBOARD_WIDGETS: DashboardWidgetSpec[] = [
     path: "/api/sellers?status=IN_REVIEW",
     countSource: "array-length",
   },
+  {
+    // auth.api BusinessInquiryStatus 의 신규 미처리 상태값은 RECEIVED(접수)다(gateway#412).
+    id: "received-business-inquiries",
+    kicker: "판매자",
+    title: "접수된 입점·광고 문의",
+    description: "확인과 연락을 기다리는 입점·광고 문의",
+    href: "/admin/business-inquiries?status=RECEIVED",
+    linkLabel: "입점·광고 문의 보기",
+    kind: "queue",
+    requiredRoles: ["PARTNER", "SYSTEM_ADMIN"],
+    service: "auth",
+    path: "/api/admin/business-inquiries?status=RECEIVED&page=0&size=1",
+    countSource: "total-count-header",
+  },
 ];
 
 const SERVICE_BASE_URLS: Record<DashboardService, string> = {

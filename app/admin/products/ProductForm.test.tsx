@@ -121,4 +121,46 @@ describe("ProductForm (#125)", () => {
     expect(screen.getByText(/bad\.gif: JPG, PNG, WEBP 이미지만 올릴 수 있습니다\./)).toBeInTheDocument();
     expect(alertSpy).not.toHaveBeenCalled();
   });
+
+  it("판매 상태를 변경해 저장하면 PUT 본문에 status가 포함되고 ratingAvg/reviewCount는 생략된다 (#142)", async () => {
+    let sentBody: Record<string, unknown> | null = null;
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/admin/categories") {
+        return Response.json([{ id: 1, name: "의류", parentId: null }]);
+      }
+      if (url === "/api/admin/products/10" && !init?.method) {
+        return Response.json({
+          ...sampleProduct,
+          ratingAvg: 4.6,
+          reviewCount: 12,
+        });
+      }
+      if (url === "/api/admin/products/10" && init?.method === "PUT") {
+        sentBody = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return Response.json({ id: 10 });
+      }
+      return new Response(null, { status: 404 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<ProductForm productId={10} />);
+    await screen.findByDisplayValue("테스트 상품");
+
+    // 리뷰 집계는 읽기 전용 안내로만 보인다
+    expect(screen.getByText("리뷰 집계(읽기 전용): 평점 4.6 · 리뷰 12건")).toBeInTheDocument();
+
+    const statusSelect = screen.getByRole("combobox", { name: "판매 상태" });
+    expect(statusSelect).toHaveValue("LIVE");
+
+    fireEvent.change(statusSelect, { target: { value: "PAUSED" } });
+    expect(screen.getByText("저장하지 않은 변경이 있습니다.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "저장" }));
+    expect(await screen.findByText("상품을 저장했습니다.")).toBeInTheDocument();
+
+    expect(sentBody).not.toBeNull();
+    expect(sentBody!.status).toBe("PAUSED");
+    expect("ratingAvg" in sentBody!).toBe(false);
+    expect("reviewCount" in sentBody!).toBe(false);
+  });
 });
