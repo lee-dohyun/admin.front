@@ -28,6 +28,8 @@ const MENU_ICON_PATHS: Record<AdminMenuIconKey, string> = {
   submissions: "M9 3h6v4H9zM15 5h4v16H5V5h4M9 14l2 2 4-4",
   categories: "M3 6h7l2 3h9v11H3z",
   reviews: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z",
+  questions: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+  inventory: "M3 12h4l3-8 4 16 3-8h4",
   sellers: "M4 10v11h16V10M3 10l2-7h14l2 7zM10 21v-6h4v6",
   businessInquiries: "M3 5h18v14H3zM3 6l9 7 9-7",
   members:

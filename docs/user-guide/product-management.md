@@ -5,8 +5,8 @@
 | 대상 | 상품 담당 직원(PosSelect 가 직접 파는 상품을 등록·수정하는 사람) |
 | 화면 주소 | <https://admin.posselect.com/admin/products> |
 | 필요한 권한 | 관리자 계정 + 「PRODUCT_MANAGER」 또는 「SYSTEM_ADMIN」 역할 |
-| 최종 확인 | 2026-12-25 — 상품 상태 선택·빠른 판매 중지/재개 확인 창·리뷰 집계 읽기 전용 표시(#142). 단위 테스트·빌드로 검증, **브라우저 화면 배치는 미확인** |
-| 관련 이슈 | lee-dohyun/admin.front#48, lee-dohyun/admin.front#50, lee-dohyun/admin.front#53, lee-dohyun/admin.front#125, lee-dohyun/admin.front#142 |
+| 최종 확인 | 2026-12-26 — 재고 상태 필터(`stockFilter`)·품절/임박 배지·재고 이력(`/admin/inventory`) 연동(gateway#464). 단위 테스트·빌드로 검증, **브라우저 화면 배치는 미확인** |
+| 관련 이슈 | lee-dohyun/admin.front#48, lee-dohyun/admin.front#50, lee-dohyun/admin.front#53, lee-dohyun/admin.front#125, lee-dohyun/admin.front#142, lee-dohyun/gateway#464 |
 
 > 양식: [사용자 설명서 표준](https://github.com/lee-dohyun/architecture/blob/main/docs/USER_GUIDE_STANDARD.md)
 > 파트너가 올린 상품의 심사는 [파트너 상품 검수하기](product-review.md), 파트너가 보는 등록 화면은 lee-dohyun/partner.front `docs/user-guide/product-registration.md`
@@ -32,6 +32,9 @@ PosSelect 가 직접 파는 상품(자사 상품)을 등록·수정하고, 배�
 3. 한 화면에 50개씩, 최근에 등록한 상품부터 보입니다. 아래쪽 「이전」·「다음」으로 넘깁니다.
 4. 상품 이름의 일부를 「상품 이름」 칸에 넣고 「검색」을 누르면 그 이름이 들어간 상품만 보입니다. 검색 결과 수는 「총 N건」으로 표시됩니다.
    칸을 비우고 「검색」을 누르면 전체 목록으로 돌아갑니다. 상태 버튼과 함께 쓸 수 있습니다.
+   - 「재고 상태 필터」 드롭다운에서 「전체 재고」·「부족·품절」·「품절」·「재고 임박」·「충분」을 고를 수 있습니다. 주소의 `stockFilter` 쿼리(`LOW_OR_OUT`, `OUT_OF_STOCK`, `LOW_STOCK`, `IN_STOCK`)와 연동됩니다.
+   - 각 상품의 재고 칸에는 총 재고와 함께 품절/임박 옵션 배지가 표시되며, 오른쪽 「재고 이력」 링크를 누르면 해당 상품의 입출고 이력 화면(`/admin/inventory?productId=...`)으로 이동합니다.
+   - 왼쪽 메뉴의 「재고 이력」 화면에서는 상품 번호·유형(입고/조정/주문 차감/주문 복원/교환 차감)·기간으로 전체 재고 이력을 조회할 수 있습니다.
 5. 목록 줄에서 상태를 빠르게 바꿀 수 있습니다.
    - 「판매 중」 상품은 「판매 중지」 버튼을 누르면 「판매 중지 확인」 창이 열립니다 → 확인 창의 「판매 중지」를 누르면 「「상품명」 상품을 판매 중지했습니다.」 토스트가 뜨고 쇼핑몰에서 내려갑니다.
    - 「판매 중지」 상품은 「판매 재개」 버튼을 누르면 「판매 재개 확인」 창이 열립니다 → 확인 창의 「판매 재개」를 누르면 「「상품명」 상품의 판매를 재개했습니다.」 토스트가 뜨고 쇼핑몰에 다시 노출됩니다.
@@ -123,6 +126,7 @@ PosSelect 가 직접 파는 상품(자사 상품)을 등록·수정하고, 배�
 
 | 날짜 | 변경 | 이슈 |
 |---|---|---|
+| 2026-12-26 | 상품 목록 재고 상태 필터(`전체`/`부족·품절`/`품절`/`재고 임박`/`충분`) 및 품절·임박 배지, 「재고 이력」 화면(`/admin/inventory`) 추가 | lee-dohyun/gateway#464 |
 | 2026-12-25 | 상품 수정 화면 「판매 상태」 선택 추가, 목록 빠른 「판매 중지」·「판매 재개」 확인 창 추가, 리뷰 집계 읽기 전용 표시 및 저장 요청 제외 | lee-dohyun/admin.front#142 |
 | 2026-12-24 | 상품 등록·수정 화면 구역화, 하단 고정 저장 줄·미저장 이탈 확인 창, 이미지 업로드·CSV·SKU 삭제의 브라우저 기본 확인/알림 창 제거 및 토스트 전환 | lee-dohyun/admin.front#125 |
 | 2026-12-22 | 상품 목록을 50개씩 나눠 표시, 이름 검색 추가 | lee-dohyun/product.api#160 |

@@ -12,6 +12,7 @@ import {
   EmptyState,
   Input,
   Pagination,
+  Select,
   SkeletonBlock,
   Table,
   Tag,
@@ -35,6 +36,9 @@ type ProductSummary = {
   status: ProductStatus;
   sellerId: number;
   sellerName: string;
+  totalStock?: number;
+  lowStockVariantCount?: number;
+  outOfStockVariantCount?: number;
 };
 
 type FetchState = {
@@ -55,8 +59,23 @@ const FILTERS: { value: string; label: string }[] = [
 
 const FILTER_VALUES = new Set(FILTERS.map((f) => f.value));
 
+const STOCK_FILTERS: { value: string; label: string }[] = [
+  { value: "ALL", label: "전체 재고" },
+  { value: "LOW_OR_OUT", label: "부족·품절" },
+  { value: "OUT_OF_STOCK", label: "품절" },
+  { value: "LOW_STOCK", label: "재고 임박" },
+  { value: "IN_STOCK", label: "충분" },
+];
+
+const STOCK_FILTER_VALUES = new Set(STOCK_FILTERS.map((f) => f.value));
+
 function parseStatus(raw: string | null): string {
   return raw && FILTER_VALUES.has(raw) ? raw : "ALL";
+}
+
+function parseStockFilter(raw: string | null): string {
+  const normalized = raw?.trim().toUpperCase();
+  return normalized && STOCK_FILTER_VALUES.has(normalized) ? normalized : "ALL";
 }
 
 function parsePage(raw: string | null): number {
@@ -65,9 +84,10 @@ function parsePage(raw: string | null): number {
   return Number.isSafeInteger(n) && n >= 0 ? n : 0;
 }
 
-function buildHref(status: string, q: string, page: number): string {
+function buildHref(status: string, stockFilter: string, q: string, page: number): string {
   const sp = new URLSearchParams();
   if (status !== "ALL") sp.set("status", status);
+  if (stockFilter !== "ALL") sp.set("stockFilter", stockFilter);
   if (q) sp.set("q", q);
   if (page > 0) sp.set("page", String(page));
   const qs = sp.toString();
@@ -140,6 +160,7 @@ function AdminProductsContent() {
   });
   const searchParams = useSearchParams();
   const filter = parseStatus(searchParams.get("status"));
+  const stockFilter = parseStockFilter(searchParams.get("stockFilter"));
   const q = (searchParams.get("q") ?? "").trim();
   const page = parsePage(searchParams.get("page"));
 
@@ -157,15 +178,15 @@ function AdminProductsContent() {
   const [actionError, setActionError] = useState("");
   const [toastMessage, setToastMessage] = useState("");
 
-  const requestKey = `${filter}|${q}|${page}|${reloadKey}`;
+  const requestKey = `${filter}|${stockFilter}|${q}|${page}|${reloadKey}`;
   const loading = result?.key !== requestKey;
   const products = result?.key === requestKey ? result.items : [];
   const totalCount = result?.key === requestKey ? result.totalCount : 0;
   const fetchError = result?.key === requestKey ? result.error : "";
 
-  const navigate = (nextStatus: string, nextQ: string, nextPage: number) => {
+  const navigate = (nextStatus: string, nextStockFilter: string, nextQ: string, nextPage: number) => {
     setActionError("");
-    router.replace(buildHref(nextStatus, nextQ, nextPage), { scroll: false });
+    router.replace(buildHref(nextStatus, nextStockFilter, nextQ, nextPage), { scroll: false });
   };
 
   const reload = () => {
@@ -182,6 +203,7 @@ function AdminProductsContent() {
   useEffect(() => {
     let stale = false;
     const query = new URLSearchParams({ status: filter, page: String(page) });
+    if (stockFilter !== "ALL") query.set("stockFilter", stockFilter);
     if (q) query.set("q", q);
     fetch(`/api/admin/products?${query}`, { cache: "no-store" })
       .then(async (res) => {
@@ -192,7 +214,7 @@ function AdminProductsContent() {
         // 마지막 쪽의 마지막 상품을 지우면 빈 쪽이 된다 — 남아 있는 마지막 쪽으로 옮긴다.
         if (list.length === 0 && page > 0 && total > 0) {
           const lastPage = Math.max(0, Math.min(page - 1, Math.ceil(total / PRODUCT_PAGE_SIZE) - 1));
-          routerRef.current.replace(buildHref(filter, q, lastPage), { scroll: false });
+          routerRef.current.replace(buildHref(filter, stockFilter, q, lastPage), { scroll: false });
           return;
         }
         setResult({ key: requestKey, items: list, totalCount: total, error: "" });
@@ -204,7 +226,7 @@ function AdminProductsContent() {
     return () => {
       stale = true;
     };
-  }, [filter, q, page, reloadKey, requestKey]);
+  }, [filter, stockFilter, q, page, reloadKey, requestKey]);
 
   const confirmDelete = async () => {
     if (!deleteTarget || deleting) return;
@@ -259,8 +281,8 @@ function AdminProductsContent() {
   };
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PRODUCT_PAGE_SIZE));
-  const tabs = FILTERS.map((f) => ({ label: f.label, href: buildHref(f.value, q, 0) }));
-  const currentTabHref = buildHref(filter, q, 0);
+  const tabs = FILTERS.map((f) => ({ label: f.label, href: buildHref(f.value, stockFilter, q, 0) }));
+  const currentTabHref = buildHref(filter, stockFilter, q, 0);
 
   return (
     <div>
@@ -303,9 +325,21 @@ function AdminProductsContent() {
               reload();
               return;
             }
-            navigate(filter, nextQ, 0);
+            navigate(filter, stockFilter, nextQ, 0);
           }}
         >
+          <Select
+            aria-label="재고 상태 필터"
+            value={stockFilter}
+            onChange={(e) => navigate(filter, e.target.value, q, 0)}
+            style={{ width: 140 }}
+          >
+            {STOCK_FILTERS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </Select>
           <Input
             aria-label="상품 이름 검색"
             placeholder="상품 이름"
@@ -317,13 +351,13 @@ function AdminProductsContent() {
           <Button type="submit" variant="secondary">
             검색
           </Button>
-          {q && (
+          {(q || stockFilter !== "ALL") && (
             <Button
               type="button"
               variant="ghost"
               onClick={() => {
                 setDraft({ base: "", value: "" });
-                navigate(filter, "", 0);
+                navigate(filter, "ALL", "", 0);
               }}
             >
               초기화
@@ -367,16 +401,16 @@ function AdminProductsContent() {
               title="조건에 맞는 상품이 없습니다"
               description={q ? "검색어를 지우거나 다른 상태 탭을 선택해 보세요." : "등록된 상품이 없습니다."}
               action={
-                q ? (
+                q || stockFilter !== "ALL" ? (
                   <Button
                     type="button"
                     variant="secondary"
                     onClick={() => {
                       setDraft({ base: "", value: "" });
-                      navigate(filter, "", 0);
+                      navigate(filter, "ALL", "", 0);
                     }}
                   >
-                    검색 초기화
+                    필터 초기화
                   </Button>
                 ) : (
                   <Link href="/admin/products/new" className="btn btn-primary">
@@ -412,7 +446,17 @@ function AdminProductsContent() {
                     <td className="admin-truncate">{p.name}</td>
                     <td>{p.sellerName}</td>
                     <td className="num">{p.price.toLocaleString("ko-KR")}원</td>
-                    <td className="num">{p.stockQuantity.toLocaleString("ko-KR")}</td>
+                    <td className="num">
+                      <div className="inline-flex items-center gap-1.5 justify-end flex-wrap">
+                        <span>{(p.totalStock ?? p.stockQuantity).toLocaleString("ko-KR")}</span>
+                        {(p.outOfStockVariantCount ?? 0) > 0 && (
+                          <Tag variant="danger">품절 {p.outOfStockVariantCount}</Tag>
+                        )}
+                        {(p.lowStockVariantCount ?? 0) > 0 && (
+                          <Tag variant="warning">임박 {p.lowStockVariantCount}</Tag>
+                        )}
+                      </div>
+                    </td>
                     <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                       {p.status === "LIVE" && (
                         <button
@@ -438,6 +482,9 @@ function AdminProductsContent() {
                           판매 재개
                         </button>
                       )}
+                      <Link href={`/admin/inventory?productId=${p.id}`} className="btn btn-ghost">
+                        재고 이력
+                      </Link>
                       <Link href={`/admin/products/${p.id}/edit`} className="btn btn-ghost">
                         수정
                       </Link>
@@ -466,7 +513,7 @@ function AdminProductsContent() {
                 <Pagination
                   page={page + 1}
                   totalPages={totalPages}
-                  onPageChange={(nextOneBased) => navigate(filter, q, nextOneBased - 1)}
+                  onPageChange={(nextOneBased) => navigate(filter, stockFilter, q, nextOneBased - 1)}
                 />
               </div>
             )}

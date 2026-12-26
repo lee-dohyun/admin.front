@@ -14,6 +14,8 @@ export type AdminMenuIconKey =
   | "submissions"
   | "categories"
   | "reviews"
+  | "questions"
+  | "inventory"
   | "sellers"
   | "businessInquiries"
   | "members"
@@ -159,6 +161,25 @@ export const adminMenus: MenuItem[] = [
     iconKey: "reviews",
     queueWidgetId: "reported-reviews",
     apiPrefixes: ["/api/admin/reviews"],
+    requiredRoles: ["PRODUCT_MANAGER", "SYSTEM_ADMIN"],
+  },
+  {
+    // 상품별 고객↔판매자/관리자 Q&A 게시판 관리(gateway#461).
+    title: "상품 Q&A",
+    href: "/admin/questions",
+    section: "상품",
+    iconKey: "questions",
+    queueWidgetId: "open-questions",
+    apiPrefixes: ["/api/admin/questions"],
+    requiredRoles: ["PRODUCT_MANAGER", "SYSTEM_ADMIN"],
+  },
+  {
+    // 재고 입출고·차감·복원 변동 이력(gateway#464).
+    title: "재고 이력",
+    href: "/admin/inventory",
+    section: "상품",
+    iconKey: "inventory",
+    apiPrefixes: ["/api/admin/inventory"],
     requiredRoles: ["PRODUCT_MANAGER", "SYSTEM_ADMIN"],
   },
   {

@@ -64,10 +64,12 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
       ]);
     });
 
-    it("PRODUCT_MANAGER는 상품 검수·신고 리뷰·전체 상품 위젯만 본다", () => {
+    it("PRODUCT_MANAGER는 상품 검수·신고 리뷰·상품 Q&A·재고 부족·전체 상품 위젯만 본다", () => {
       expect(getPermittedWidgets(["PRODUCT_MANAGER"]).map((w) => w.id)).toEqual([
         "pending-submissions",
         "reported-reviews",
+        "open-questions",
+        "low-stock-products",
         "total-products",
       ]);
     });
@@ -113,6 +115,8 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
         "/admin/submissions",
         "/admin/categories",
         "/admin/reviews",
+        "/admin/questions",
+        "/admin/inventory",
         "/admin/banners",
       ]);
       expect(getQuickLinks([])).toEqual([]);
@@ -242,6 +246,12 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
         if (url.includes("/api/admin/reviews")) {
           return new Response("upstream error", { status: 500 });
         }
+        if (url.includes("/api/admin/questions")) {
+          return new Response("[]", { status: 200, headers: { "X-Total-Count": "2" } });
+        }
+        if (url.includes("stockFilter=LOW_OR_OUT")) {
+          return new Response("[]", { status: 200, headers: { "X-Total-Count": "4" } });
+        }
         if (url.includes("/api/products/manage")) {
           throw new Error("ECONNREFUSED");
         }
@@ -252,6 +262,8 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
       expect(widgets.map((w) => [w.id, w.result])).toEqual([
         ["pending-submissions", { status: "ok", count: 1 }],
         ["reported-reviews", { status: "error" }],
+        ["open-questions", { status: "ok", count: 2 }],
+        ["low-stock-products", { status: "ok", count: 4 }],
         ["total-products", { status: "error" }],
       ]);
     });
