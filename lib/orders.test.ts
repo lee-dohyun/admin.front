@@ -79,6 +79,11 @@ describe("상태별 액션 가능 여부", () => {
     expect(canMarkDelivered("PAID", null)).toBe(false);
     expect(canMarkDelivered("SHIPPED", { carrier: "CJ", trackingNumber: "1", status: "DELIVERED", shippedAt: null, deliveredAt: null })).toBe(false);
   });
+  it("환불·취소된 주문은 운송장이 배송중으로 남아 있어도 배송완료 처리를 막는다 (order.api#92)", () => {
+    const shipped = { carrier: "CJ", trackingNumber: "1", status: "SHIPPED", shippedAt: null, deliveredAt: null };
+    expect(canMarkDelivered("SHIPPED", shipped)).toBe(true);
+    expect(["REFUNDED", "CANCELLED"].map((s) => canMarkDelivered(s, shipped))).toEqual([false, false]);
+  });
   it("결제 전·취소·환불 완료는 환불을 막는다 — order.api refundOrder 와 같은 규칙", () => {
     expect(["CREATED", "CANCELLED", "REFUNDED"].map(canRefund)).toEqual([false, false, false]);
     expect(["PAID", "SHIPPED", "DELIVERED"].map(canRefund)).toEqual([true, true, true]);

@@ -189,10 +189,12 @@ export function canRegisterShipment(status: string, shipment?: Shipment | null):
   return status === "PAID" && !shipment;
 }
 
-/** `order.api` `markDelivered` 와 같은 규칙 — 배송중 상태의 주문만 배송완료로 바꿀 수 있다. */
+/**
+ * `order.api` `markDelivered` 와 같은 규칙 — 주문과 운송장이 모두 배송중일 때만 배송완료로 바꿀 수 있다.
+ * 배송 중 환불한 주문은 운송장이 SHIPPED 로 남으므로 운송장만 보면 안 된다(order.api#92).
+ */
 export function canMarkDelivered(status: string, shipment?: Shipment | null): boolean {
-  if (shipment) return shipment.status === "SHIPPED";
-  return status === "SHIPPED";
+  return status === "SHIPPED" && (!shipment || shipment.status === "SHIPPED");
 }
 
 /** `order.api` `refundOrder` 와 같은 규칙 — 결제 이후이고 아직 취소·환불되지 않은 주문만 환불할 수 있다. */
