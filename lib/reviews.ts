@@ -19,6 +19,33 @@ export interface AdminReview {
   hiddenReason: string | null;
   createdAt: string;
   updatedAt: string;
+  helpfulCount?: number;
+  replyContent?: string | null;
+  replyAuthorType?: string | null;
+  repliedAt?: string | null;
+  replyUpdatedAt?: string | null;
+}
+
+export const REPLY_CONTENT_MAX = 1000;
+
+export function parseReplyPayload(
+  raw: unknown,
+): { ok: true; content: string } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object") {
+    return { ok: false, error: "요청 본문이 올바르지 않습니다." };
+  }
+  const { content } = raw as { content?: unknown };
+  if (typeof content !== "string") {
+    return { ok: false, error: "답글 내용을 입력해 주세요." };
+  }
+  const trimmed = content.trim();
+  if (!trimmed) {
+    return { ok: false, error: "답글 내용을 입력해 주세요." };
+  }
+  if (trimmed.length > REPLY_CONTENT_MAX) {
+    return { ok: false, error: `답글 내용은 ${REPLY_CONTENT_MAX}자 이하로 입력해 주세요.` };
+  }
+  return { ok: true, content: trimmed };
 }
 
 export const REVIEW_STATUS_LABEL: Record<

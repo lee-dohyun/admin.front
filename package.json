@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1116.0",
-    "@posselect/ui": "github:lee-dohyun/posselect-ui#v0.3.0",
+    "@posselect/ui": "github:lee-dohyun/posselect-ui#v0.3.1",
     "jose": "^5.9.6",
     "next": "16.4.5",
     "papaparse": "^5.7.2",

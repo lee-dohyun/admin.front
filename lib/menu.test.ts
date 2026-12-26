@@ -496,6 +496,8 @@ describe("buildAdminNavSections (admin.front#121)", () => {
       "/admin/submissions",
       "/admin/categories",
       "/admin/reviews",
+      "/admin/questions",
+      "/admin/inventory",
     ]);
     expect(sections[3].items.map((i) => i.href)).toEqual([
       "/admin/sellers",
