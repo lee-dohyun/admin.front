@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Field, Input } from "@posselect/ui";
@@ -72,6 +73,9 @@ export default function LoginPage() {
       <Suspense fallback={null}>
         <LoginForm />
       </Suspense>
+      <p className="text-sm text-center mt-4">
+        계정이 없으면 <Link href="/signup">직원 가입 신청</Link>
+      </p>
     </main>
   );
 }
