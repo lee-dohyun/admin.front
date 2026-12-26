@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyAdminToken } from "@/lib/auth";
 import { PRODUCT_API_URL, adminHeaders, adminToken } from "@/lib/backend";
 import { PartnerAccountError, findPartnerAccount, issuePartnerAccount, resetPartnerPassword } from "@/lib/partner-accounts";
+import { openSignupAccount } from "@/lib/partner-signup";
 import { parseSellerId } from "@/lib/sellers";
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -27,6 +28,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
  * 파트너 계정 발급(admin.front#23). **운영 중(ACTIVE) 판매자만** — 심사를 안 거친 판매자가 파트너 API 에
  * 쓰기를 할 수는 없지만(product.api 가 ACTIVE 가 아니면 쓰기 403), 로그인 자체도 승인 뒤에 열어 준다.
  * 판매자 정보는 product.api 에서 다시 읽는다(본문의 이메일을 믿지 않는다). 초기 비밀번호는 응답에서 한 번만.
+ * 화면으로 가입 신청한 판매자는 신청 때 정한 비밀번호로 열고 초기 비밀번호를 돌려주지 않는다(gateway#433).
  */
 export async function POST(request: NextRequest, { params }: Ctx) {
   const sellerId = parseSellerId((await params).id);
@@ -39,6 +41,11 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     return NextResponse.json({ error: "운영 중(승인된) 판매자에게만 계정을 발급할 수 있습니다." }, { status: 409 });
   }
   try {
+    const signup = await openSignupAccount(seller.id, token);
+    if (signup.status === "failed") return NextResponse.json({ error: signup.error }, { status: 409 });
+    if (signup.status === "opened") {
+      return NextResponse.json({ account: await findPartnerAccount(seller.id), initialPassword: null }, { status: 201 });
+    }
     const result = await issuePartnerAccount(seller.id, seller.email, seller.name);
     const admin = await verifyAdminToken(token);
     console.info(`[partner-account] 발급 sellerId=${seller.id} accountId=${result.account.id} by=${admin?.userId ?? "?"}`);
