@@ -25,6 +25,7 @@ export type AdminMenuIconKey =
   | "notices"
   | "faqs"
   | "auditLogs"
+  | "staffSignups"
   | "guides";
 
 export interface AdminNavGroupItem {
@@ -244,6 +245,16 @@ export const adminMenus: MenuItem[] = [
     queueWidgetId: "open-inquiries",
     apiPrefixes: ["/api/admin/inquiries"],
     requiredRoles: ["MEMBER_MANAGER", "SYSTEM_ADMIN"],
+  },
+  {
+    // 직원 가입 신청 심사와 역할 지정(gateway#434). 권한을 주는 일이라 SYSTEM_ADMIN 만 연다.
+    // auth.api AdminAuthInterceptor 도 /api/admin/staff-signups 에 SYSTEM_ADMIN 만 허용한다.
+    title: "직원 가입 신청",
+    href: "/admin/staff-signups",
+    section: "시스템",
+    iconKey: "staffSignups",
+    apiPrefixes: ["/api/admin/staff-signups"],
+    requiredRoles: ["SYSTEM_ADMIN"],
   },
   {
     // 직원·파트너 행위와 개인정보 조회 기록(gateway#416). 기록 대상인 담당자 역할에는 열지 않는다.

@@ -417,6 +417,20 @@ describe("감사 기록(gateway#416) 접근 규칙", () => {
   });
 });
 
+describe("직원 가입 신청(gateway#434) 접근 규칙", () => {
+  it("화면과 승인·반려 API 모두 SYSTEM_ADMIN 만 허용한다", () => {
+    for (const path of ["/admin/staff-signups", "/api/admin/staff-signups", "/api/admin/staff-signups/some-uuid/approve"]) {
+      const access = resolveAccess(adminMenus, path);
+      expect(access?.title).toBe("직원 가입 신청");
+      expect(hasPermission(access!.requiredRoles, ["SYSTEM_ADMIN"])).toBe(true);
+      expect(
+        hasPermission(access!.requiredRoles, ["PRODUCT_MANAGER", "ORDER_MANAGER", "MEMBER_MANAGER", "PARTNER"]),
+      ).toBe(false);
+      expect(hasPermission(access!.requiredRoles, [])).toBe(false);
+    }
+  });
+});
+
 describe("공지사항·FAQ 관리(gateway#417) 접근 규칙", () => {
   it.each([
     ["공지사항 관리", ["/admin/notices", "/api/admin/notices", "/api/admin/notices/9"]],
@@ -514,6 +528,7 @@ describe("buildAdminNavSections (admin.front#121)", () => {
       "/admin/faqs",
     ]);
     expect(sections[6].items.map((i) => i.href)).toEqual([
+      "/admin/staff-signups",
       "/admin/audit-logs",
       "/admin/guides",
     ]);
