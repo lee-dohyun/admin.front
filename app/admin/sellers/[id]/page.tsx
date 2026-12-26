@@ -199,8 +199,16 @@ export default function SellerDetailPage() {
       }
       setReasonCode("");
       setReasonNote("");
-      showToast(`${label(to)}(으)로 바꿨습니다.`);
+      const opened = to === "ACTIVE" ? (await res.json().catch(() => null))?.signupAccount : null;
+      showToast(
+        opened?.status === "opened"
+          ? "승인했습니다. 신청 때 정한 비밀번호로 로그인할 수 있습니다."
+          : `${label(to)}(으)로 바꿨습니다.`,
+      );
       await load();
+      if (opened?.status === "failed") {
+        setError(`승인은 됐지만 로그인 계정을 만들지 못했습니다. 「파트너 계정 발급」을 눌러 주세요. (${opened.error})`);
+      }
     } finally {
       setBusy(false);
       setConfirmAction(null);
@@ -265,9 +273,14 @@ export default function SellerDetailPage() {
         return;
       }
       const r = await res.json();
-      setIssued({ username: r.account.username, initialPassword: r.initialPassword });
+      // 화면으로 가입 신청한 판매자는 신청 때 정한 비밀번호를 쓰므로 초기 비밀번호가 없다(gateway#433).
+      if (r.initialPassword) setIssued({ username: r.account.username, initialPassword: r.initialPassword });
       setAccount(r.account);
-      showToast("파트너 계정을 발급했습니다.");
+      showToast(
+        r.initialPassword
+          ? "파트너 계정을 발급했습니다."
+          : "파트너 계정을 만들었습니다. 신청 때 정한 비밀번호로 로그인할 수 있습니다.",
+      );
     } finally {
       setBusy(false);
       setConfirmAction(null);
@@ -379,7 +392,7 @@ export default function SellerDetailPage() {
       >
         <p>
           「{seller.name}」에 <strong>{seller.email}</strong> 로 파트너 계정을 발급할까요? 초기
-          비밀번호는 이 화면에서 한 번만 보입니다.
+          비밀번호는 이 화면에서 한 번만 보입니다. 직접 가입 신청한 판매자는 신청 때 정한 비밀번호를 씁니다.
         </p>
       </Dialog>
     );
