@@ -64,18 +64,21 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
       ]);
     });
 
-    it("PRODUCT_MANAGER는 상품 검수·신고 리뷰·전체 상품 위젯만 본다", () => {
+    it("PRODUCT_MANAGER는 상품 검수·신고 리뷰·상품 Q&A·재고 부족·전체 상품 위젯만 본다", () => {
       expect(getPermittedWidgets(["PRODUCT_MANAGER"]).map((w) => w.id)).toEqual([
         "pending-submissions",
         "reported-reviews",
+        "open-questions",
+        "low-stock-products",
         "total-products",
       ]);
     });
 
-    it("PARTNER는 입점 심사·심사 중 판매자 위젯만 본다", () => {
+    it("PARTNER는 입점 심사·심사 중 판매자·접수된 입점·광고 문의 위젯만 본다", () => {
       expect(getPermittedWidgets(["PARTNER"]).map((w) => w.id)).toEqual([
         "pending-sellers",
         "reviewing-sellers",
+        "received-business-inquiries",
       ]);
     });
 
@@ -112,6 +115,8 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
         "/admin/submissions",
         "/admin/categories",
         "/admin/reviews",
+        "/admin/questions",
+        "/admin/inventory",
         "/admin/banners",
       ]);
       expect(getQuickLinks([])).toEqual([]);
@@ -206,6 +211,32 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
       expect(widgets[0].result).toEqual({ status: "ok", count: 3 });
     });
 
+    it("PARTNER는 product-api 판매자 엔드포인트와 auth-api 접수 입점·광고 문의 엔드포인트를 호출한다 (#142)", async () => {
+      const fetchMock = vi.fn(async (input: FetchInput) => {
+        const url = String(input);
+        if (url === `${PRODUCT_API_URL}/api/sellers?status=SUBMITTED`) {
+          return new Response(JSON.stringify([{ id: 1 }]), { status: 200 });
+        }
+        if (url === `${PRODUCT_API_URL}/api/sellers?status=IN_REVIEW`) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        if (url === `${AUTH_API_URL}/api/admin/business-inquiries?status=RECEIVED&page=0&size=1`) {
+          return new Response("[]", {
+            status: 200,
+            headers: { "Content-Type": "application/json", "X-Total-Count": "5" },
+          });
+        }
+        throw new Error(`unexpected fetch: ${url}`);
+      }) as unknown as typeof fetch;
+
+      const widgets = await loadDashboardData(["PARTNER"], undefined, "staff-jwt", fetchMock);
+      expect(widgets.map((w) => [w.id, w.result])).toEqual([
+        ["pending-sellers", { status: "ok", count: 1 }],
+        ["reviewing-sellers", { status: "ok", count: 0 }],
+        ["received-business-inquiries", { status: "ok", count: 5 }],
+      ]);
+    });
+
     it("일부 백엔드 호출이 실패(500 또는 네트워크 오류)해도 다른 카드는 정상 표시되고 실패 카드는 error로 남는다", async () => {
       const fetchMock = vi.fn(async (input: FetchInput) => {
         const url = String(input);
@@ -214,6 +245,12 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
         }
         if (url.includes("/api/admin/reviews")) {
           return new Response("upstream error", { status: 500 });
+        }
+        if (url.includes("/api/admin/questions")) {
+          return new Response("[]", { status: 200, headers: { "X-Total-Count": "2" } });
+        }
+        if (url.includes("stockFilter=LOW_OR_OUT")) {
+          return new Response("[]", { status: 200, headers: { "X-Total-Count": "4" } });
         }
         if (url.includes("/api/products/manage")) {
           throw new Error("ECONNREFUSED");
@@ -225,6 +262,8 @@ describe("lib/dashboard — 역할별 운영 홈 필터링 및 지표 파싱 (ad
       expect(widgets.map((w) => [w.id, w.result])).toEqual([
         ["pending-submissions", { status: "ok", count: 1 }],
         ["reported-reviews", { status: "error" }],
+        ["open-questions", { status: "ok", count: 2 }],
+        ["low-stock-products", { status: "ok", count: 4 }],
         ["total-products", { status: "error" }],
       ]);
     });

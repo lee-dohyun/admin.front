@@ -8,17 +8,20 @@ import {
   AdminPanel,
   AdminViewTabs,
   Button,
+  Dialog,
   EmptyState,
   Input,
   Pagination,
   SkeletonBlock,
   Table,
   Tag,
+  Textarea,
   Toast,
 } from "@posselect/ui";
 import {
   DEFAULT_PAGE_SIZE,
   HIDDEN_REASON_MAX,
+  REPLY_CONTENT_MAX,
   REVIEW_STATUS_FILTERS,
   REVIEW_STATUS_LABEL,
   buildAdminReviewsQuery,
@@ -157,6 +160,9 @@ function AdminReviewsContent() {
   const [toastMessage, setToastMessage] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [reasons, setReasons] = useState<Record<number, string>>({});
+  const [replyEditingId, setReplyEditingId] = useState<number | null>(null);
+  const [replyDraft, setReplyDraft] = useState("");
+  const [replyDeleteTarget, setReplyDeleteTarget] = useState<AdminReview | null>(null);
 
   const requestKey = `${statusFilter}|${reportedOnly}|${page}|${reloadKey}`;
   const loading = result?.key !== requestKey;
@@ -252,6 +258,57 @@ function AdminReviewsContent() {
       reload();
     } catch {
       setActionError("리뷰 상태를 변경하지 못했습니다.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSaveReply = async (review: AdminReview) => {
+    const trimmed = replyDraft.trim();
+    if (!trimmed) {
+      setActionError("답글 내용을 입력해 주세요.");
+      return;
+    }
+    setBusyId(review.id);
+    setActionError("");
+    try {
+      const res = await fetch(`/api/admin/reviews/${review.id}/reply`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content: trimmed }),
+      });
+      if (!res.ok) {
+        setActionError(`답글을 저장하지 못했습니다 (${res.status}).`);
+        return;
+      }
+      setReplyEditingId(null);
+      setReplyDraft("");
+      setToastMessage("공식 답글을 저장했습니다.");
+      reload();
+    } catch {
+      setActionError("답글을 저장하지 못했습니다.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const confirmDeleteReply = async () => {
+    if (!replyDeleteTarget) return;
+    setBusyId(replyDeleteTarget.id);
+    setActionError("");
+    try {
+      const res = await fetch(`/api/admin/reviews/${replyDeleteTarget.id}/reply`, {
+        method: "DELETE",
+      });
+      if (!res.ok) {
+        setActionError(`답글을 삭제하지 못했습니다 (${res.status}).`);
+        return;
+      }
+      setReplyDeleteTarget(null);
+      setToastMessage("공식 답글을 삭제했습니다.");
+      reload();
+    } catch {
+      setActionError("답글을 삭제하지 못했습니다.");
     } finally {
       setBusyId(null);
     }
@@ -366,10 +423,99 @@ function AdminReviewsContent() {
                         </span>{" "}
                         <span>({r.rating})</span>
                       </td>
-                      <td style={{ maxWidth: 320, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+                      <td style={{ maxWidth: 360, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
                         <div>{r.content}</div>
-                        {r.authorDisplayName && (
-                          <span className="admin-sub">{r.authorDisplayName}</span>
+                        <div className="admin-sub flex items-center gap-2 flex-wrap">
+                          {r.authorDisplayName && <span>{r.authorDisplayName}</span>}
+                          {(r.helpfulCount ?? 0) > 0 && (
+                            <span>도움이 돼요 {(r.helpfulCount ?? 0).toLocaleString("ko-KR")}</span>
+                          )}
+                        </div>
+                        {r.replyContent && replyEditingId !== r.id && (
+                          <div
+                            className="mt-2 p-2 text-sm"
+                            style={{
+                              background: "var(--color-surface-2)",
+                              borderRadius: "var(--radius-sm)",
+                            }}
+                          >
+                            <div className="text-muted mb-1 flex items-center justify-between gap-2">
+                              <span>
+                                공식 답글 ({r.replyAuthorType === "SELLER" ? "판매자" : "관리자"})
+                              </span>
+                              <span className="flex gap-1">
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost"
+                                  onClick={() => {
+                                    setActionError("");
+                                    setReplyEditingId(r.id);
+                                    setReplyDraft(r.replyContent ?? "");
+                                  }}
+                                >
+                                  답글 수정
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost"
+                                  style={{ color: "var(--color-danger)" }}
+                                  onClick={() => setReplyDeleteTarget(r)}
+                                >
+                                  답글 삭제
+                                </button>
+                              </span>
+                            </div>
+                            <div>{r.replyContent}</div>
+                          </div>
+                        )}
+                        {replyEditingId === r.id && (
+                          <div className="mt-2 flex flex-col gap-2">
+                            <Textarea
+                              aria-label={`리뷰 ${r.id} 공식 답글`}
+                              rows={3}
+                              maxLength={REPLY_CONTENT_MAX}
+                              value={replyDraft}
+                              onChange={(e) => setReplyDraft(e.target.value)}
+                              placeholder="공식 답글 내용을 입력해 주세요."
+                              disabled={busyId === r.id}
+                            />
+                            <div className="flex gap-2">
+                              <Button
+                                type="button"
+                                variant="primary"
+                                disabled={busyId === r.id}
+                                onClick={() => handleSaveReply(r)}
+                              >
+                                {busyId === r.id ? "저장 중…" : "답글 저장"}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                disabled={busyId === r.id}
+                                onClick={() => {
+                                  setReplyEditingId(null);
+                                  setReplyDraft("");
+                                }}
+                              >
+                                취소
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                        {!r.replyContent && replyEditingId !== r.id && (
+                          <div className="mt-1">
+                            <button
+                              type="button"
+                              className="btn btn-ghost"
+                              onClick={() => {
+                                setActionError("");
+                                setReplyEditingId(r.id);
+                                setReplyDraft("");
+                              }}
+                            >
+                              답글 작성
+                            </button>
+                          </div>
                         )}
                       </td>
                       <td>
@@ -416,6 +562,37 @@ function AdminReviewsContent() {
           </>
         )}
       </AdminPanel>
+
+      {replyDeleteTarget && (
+        <Dialog
+          title="공식 답글 삭제"
+          onClose={() => busyId === null && setReplyDeleteTarget(null)}
+          actions={
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busyId !== null}
+                onClick={() => setReplyDeleteTarget(null)}
+              >
+                취소
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busyId !== null}
+                onClick={confirmDeleteReply}
+                style={{ color: "var(--color-danger)", borderColor: "var(--color-danger)" }}
+              >
+                {busyId !== null ? "삭제 중…" : "삭제"}
+              </Button>
+            </>
+          }
+        >
+          <p className="m-0">리뷰 #{replyDeleteTarget.id}의 공식 답글을 삭제할까요?</p>
+          <p className="mt-2 mb-0 text-muted text-sm">삭제한 답글은 되돌릴 수 없습니다.</p>
+        </Dialog>
+      )}
 
       {toastMessage && <Toast variant="success">{toastMessage}</Toast>}
     </div>

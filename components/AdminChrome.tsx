@@ -28,6 +28,8 @@ const MENU_ICON_PATHS: Record<AdminMenuIconKey, string> = {
   submissions: "M9 3h6v4H9zM15 5h4v16H5V5h4M9 14l2 2 4-4",
   categories: "M3 6h7l2 3h9v11H3z",
   reviews: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3l-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z",
+  questions: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
+  inventory: "M3 12h4l3-8 4 16 3-8h4",
   sellers: "M4 10v11h16V10M3 10l2-7h14l2 7zM10 21v-6h4v6",
   businessInquiries: "M3 5h18v14H3zM3 6l9 7 9-7",
   members:
@@ -79,11 +81,57 @@ export interface AdminChromeProps {
   children: ReactNode;
 }
 
+const COMMAND_SEARCH_SPECS: readonly {
+  href: string;
+  label: string;
+  buildHref: (query: string) => string;
+}[] = [
+  {
+    href: "/admin/orders",
+    label: "주문",
+    buildHref: (query) => `/admin/orders?q=${encodeURIComponent(query)}`,
+  },
+  {
+    href: "/admin/products",
+    label: "상품",
+    buildHref: (query) => `/admin/products?q=${encodeURIComponent(query)}`,
+  },
+  {
+    href: "/admin/members",
+    label: "회원",
+    buildHref: (query) => `/admin/members?search=${encodeURIComponent(query)}`,
+  },
+];
+
+/**
+ * 권한이 허용된 사이드바 섹션 기준으로 `Ctrl+K` 검색 대상을 구성한다.
+ *
+ * 권한 없는 도메인의 검색 대상을 노출하면 검색 직후 403 화면으로 떨어지므로,
+ * 이미 역할 필터를 통과한 `sections`에 포함된 경로만 등록한다.
+ * 쿼리 파라미터는 각 목록 화면(`/admin/orders?q=`, `/admin/products?q=`,
+ * `/admin/members?search=`)이 실제로 읽는 이름과 맞춘다.
+ *
+ * @author leedohyun
+ * @since 2026-12-25
+ * @see {@link https://github.com/lee-dohyun/admin.front/issues/142}
+ */
+export function buildAdminSearchTargets(sections: AdminNavSection[]): AdminSearchTarget[] {
+  const permittedHrefs = new Set(sections.flatMap((section) => section.items.map((item) => item.href)));
+  return COMMAND_SEARCH_SPECS.filter((spec) => permittedHrefs.has(spec.href)).map((spec) => ({
+    label: spec.label,
+    href: spec.buildHref,
+  }));
+}
+
 /**
  * 관리자 공통 화면 틀(`@posselect/ui` `AdminShell` + `AdminCommandMenu`).
  *
  * 미인증 상태이거나 `/login` 경로에서는 메뉴와 상단바 없이 본문만 그린다.
  * 메뉴 접힘 상태는 쿠키로 저장해 새로고침 뒤에도 유지한다.
+ *
+ * @author leedohyun
+ * @since 2026-12-25
+ * @see {@link https://github.com/lee-dohyun/admin.front/issues/142}
  */
 export function AdminChrome({
   permittedMenus,
@@ -116,17 +164,7 @@ export function AdminChrome({
     })),
   }));
 
-  const hasOrdersAccess = sections.some((section) =>
-    section.items.some((item) => item.href === "/admin/orders")
-  );
-  const searchTargets: AdminSearchTarget[] = hasOrdersAccess
-    ? [
-        {
-          label: "주문",
-          href: (query) => `/admin/orders?q=${encodeURIComponent(query)}`,
-        },
-      ]
-    : [];
+  const searchTargets = buildAdminSearchTargets(sections);
 
   const handleCollapsedChange = (next: boolean) => {
     document.cookie = `${COLLAPSE_COOKIE_NAME}=${next ? "1" : "0"}; path=/; max-age=${COLLAPSE_COOKIE_MAX_AGE}; SameSite=Lax`;

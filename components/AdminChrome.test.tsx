@@ -150,7 +150,7 @@ describe("AdminChrome (admin.front#121)", () => {
     );
   });
 
-  it("주문 권한이 없으면 Ctrl+K에서 주문 검색 대상을 노출하지 않는다", () => {
+  it("주문 권한이 없으면 Ctrl+K에서 주문·회원 검색 대상을 노출하지 않고, 상품 권한 시 상품 검색을 노출한다 (#142)", () => {
     render(
       <AdminChrome
         permittedMenus={filterMenus(adminMenus, ["PRODUCT_MANAGER"])}
@@ -166,9 +166,65 @@ describe("AdminChrome (admin.front#121)", () => {
 
     fireEvent.keyDown(document, { key: "k", ctrlKey: true });
     const input = screen.getByRole("combobox", { name: "메뉴 이름 또는 검색어" });
-    fireEvent.change(input, { target: { value: "1024" } });
+    fireEvent.change(input, { target: { value: "텀블러" } });
 
     expect(screen.queryByRole("option", { name: /주문에서/ })).toBeNull();
-    expect(screen.getByText("맞는 메뉴가 없습니다.")).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /회원에서/ })).toBeNull();
+    const productSearchOption = screen.getByRole("option", {
+      name: "상품에서 ‘텀블러’ 찾기",
+    });
+    fireEvent.click(productSearchOption);
+
+    expect(mockPush).toHaveBeenCalledWith(
+      "/admin/products?q=%ED%85%80%EB%B8%94%EB%9F%AC"
+    );
+  });
+
+  it("회원 권한이 있으면 Ctrl+K에서 회원 검색(/admin/members?search=...)만 노출한다 (#142)", () => {
+    render(
+      <AdminChrome
+        permittedMenus={filterMenus(adminMenus, ["MEMBER_MANAGER"])}
+        queueCounts={{}}
+        initialCollapsed={false}
+        displayName="이회원"
+        roleLabels={["회원 담당"]}
+        authenticated={true}
+      >
+        <div>본문</div>
+      </AdminChrome>
+    );
+
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    const input = screen.getByRole("combobox", { name: "메뉴 이름 또는 검색어" });
+    fireEvent.change(input, { target: { value: "kim" } });
+
+    expect(screen.queryByRole("option", { name: /주문에서/ })).toBeNull();
+    expect(screen.queryByRole("option", { name: /상품에서/ })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "회원에서 ‘kim’ 찾기" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/admin/members?search=kim");
+  });
+
+  it("SYSTEM_ADMIN은 Ctrl+K에서 주문·상품·회원 검색 대상을 모두 노출한다 (#142)", () => {
+    render(
+      <AdminChrome
+        permittedMenus={filterMenus(adminMenus, ["SYSTEM_ADMIN"])}
+        queueCounts={{}}
+        initialCollapsed={false}
+        displayName="최관리"
+        roleLabels={["시스템 관리자"]}
+        authenticated={true}
+      >
+        <div>본문</div>
+      </AdminChrome>
+    );
+
+    fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+    const input = screen.getByRole("combobox", { name: "메뉴 이름 또는 검색어" });
+    fireEvent.change(input, { target: { value: "test" } });
+
+    expect(screen.getByRole("option", { name: "주문에서 ‘test’ 찾기" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "상품에서 ‘test’ 찾기" })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "회원에서 ‘test’ 찾기" })).toBeInTheDocument();
   });
 });
