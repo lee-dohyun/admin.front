@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  type AdminClaims,
   refreshAdminTokenSingleFlight,
   type TokenSet,
   verifyAdminToken,
 } from "@/lib/auth";
-import { adminMenus, hasPermission, resolveAccess } from "@/lib/menu";
+import { renderForbiddenPage } from "@/lib/forbidden-page";
+import { type MenuItem, adminMenus, hasPermission, resolveAccess } from "@/lib/menu";
 import {
   ACCESS_COOKIE,
   REFRESH_COOKIE,
@@ -72,7 +74,7 @@ export async function proxy(request: NextRequest) {
       `[RBAC/middleware] 접근 규칙 미정의로 거부 - 속성: { path: "${pathname}", ` +
         `userId: "${claims.userId ?? "?"}" }. lib/menu.ts 에 이 경로의 href 또는 apiPrefixes 를 등록해야 합니다.`
     );
-    const res = deny(isApi);
+    const res = deny(isApi, claims);
     if (refreshed) setSessionCookies(res, refreshed);
     return res;
   }
@@ -82,7 +84,7 @@ export async function proxy(request: NextRequest) {
       `[RBAC/middleware] 권한 거부 - 속성: { path: "${pathname}", userId: "${claims.userId ?? "?"}", ` +
         `roles: [${claims.roles.join(",")}], attributes: [${Object.keys(claims.attributes ?? {}).join(",")}] }`
     );
-    const res = deny(isApi);
+    const res = deny(isApi, claims, access);
     if (refreshed) setSessionCookies(res, refreshed);
     return res;
   }
@@ -97,9 +99,19 @@ export async function proxy(request: NextRequest) {
   return res;
 }
 
-function deny(isApi: boolean) {
+/** 권한 거부 응답. API 는 JSON, 화면은 필요한 권한과 지금 역할을 알려 주는 안내 화면이다(admin.front#138). */
+function deny(isApi: boolean, claims: AdminClaims, access?: MenuItem) {
   if (isApi) {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
-  return new NextResponse("Forbidden - Access Denied", { status: 403 });
+  const html = renderForbiddenPage({
+    screenTitle: access?.title,
+    requiredRoles: access?.requiredRoles ?? [],
+    userRoles: claims.roles,
+    accountName: claims.name ?? claims.email,
+  });
+  return new NextResponse(html, {
+    status: 403,
+    headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+  });
 }

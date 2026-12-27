@@ -7,6 +7,9 @@ import {
 } from "./backend";
 import { type MenuItem, type Role, adminMenus, filterMenus, hasPermission } from "./menu";
 import type { AdminOrder } from "./orders";
+import { STAFF_ROLE_LABELS } from "./staff-roles";
+
+export { STAFF_ROLE_LABELS };
 
 /**
  * 운영 홈(`/admin`) 대기 업무 위젯 및 바로가기 도메인 로직.
@@ -51,21 +54,6 @@ export interface QuickLinkItem {
   href: string;
   description: string;
 }
-
-/**
- * Keycloak `staff` realm의 도메인 역할별 한국어 표시명.
- *
- * 토큰의 `realm_access.roles`에는 `default-roles-staff`, `offline_access`,
- * `uma_authorization` 등 Keycloak 내부 역할도 섞여 들어오므로, 이 사전에
- * 등록된 PosSelect 운영 역할만 화면 배지로 노출한다.
- */
-export const STAFF_ROLE_LABELS: Record<string, string> = {
-  SYSTEM_ADMIN: "시스템 관리자",
-  PRODUCT_MANAGER: "상품 담당",
-  ORDER_MANAGER: "주문 담당",
-  MEMBER_MANAGER: "회원 담당",
-  PARTNER: "입점 담당",
-};
 
 const MENU_DESCRIPTIONS: Record<string, string> = {
   "/admin/products": "상품 목록 조회·등록·수정 및 판매 정책 관리",

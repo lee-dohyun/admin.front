@@ -63,7 +63,8 @@ async function expectForbidden(pathname: string): Promise<void> {
   if (pathname.startsWith("/api/")) {
     expect(await res.json()).toEqual({ error: "forbidden" });
   } else {
-    expect(await res.text()).toBe("Forbidden - Access Denied");
+    expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(await res.text()).toContain('href="/admin"');
   }
 }
 
@@ -342,13 +343,13 @@ describe("proxy 미들웨어 (인증 + refresh 갱신 + deny-by-default RBAC)", 
   });
 
   describe("deny-by-default (미등록 경로 거부)", () => {
-    it("등록되지 않은 페이지는 SYSTEM_ADMIN이어도 403 텍스트를 반환한다", async () => {
+    it("등록되지 않은 페이지는 SYSTEM_ADMIN이어도 403 안내 화면을 반환한다", async () => {
       mockAuthenticatedRoles(["SYSTEM_ADMIN"]);
 
       const res = await proxy(createRequest("/admin/unknown", "valid-token"));
 
       expect(res.status).toBe(403);
-      expect(await res.text()).toBe("Forbidden - Access Denied");
+      expect(await res.text()).toContain("열 수 없는 화면입니다");
     });
 
     it("등록되지 않은 API는 SYSTEM_ADMIN이어도 403 forbidden JSON을 반환한다", async () => {
