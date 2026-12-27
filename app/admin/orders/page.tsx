@@ -344,35 +344,38 @@ function AdminOrders() {
 
         {!loading && !loadError && page && orders.length > 0 && (
           <>
-            <Table className="admin-table">
-              <thead>
-                <tr>
-                  <th>
-                    <input
-                      type="checkbox"
-                      aria-label="출고 대기 주문 모두 선택"
-                      checked={allShippableSelected}
-                      disabled={shippableIds.length === 0}
-                      onChange={toggleSelectAll}
-                    />
+            <Table className="admin-table table-cards order-cards" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" className="card-head">
+                    <label className="card-select-all">
+                      <input
+                        type="checkbox"
+                        aria-label="출고 대기 주문 모두 선택"
+                        checked={allShippableSelected}
+                        disabled={shippableIds.length === 0}
+                        onChange={toggleSelectAll}
+                      />
+                      <span>출고 대기 주문 모두 선택</span>
+                    </label>
                   </th>
-                  <th>주문번호</th>
-                  <th>주문일시</th>
-                  <th>주문자</th>
-                  <th className="num">상품수</th>
-                  <th className="num">금액</th>
-                  <th>상태</th>
-                  <th>다음 작업</th>
+                  <th role="columnheader">주문번호</th>
+                  <th role="columnheader">주문일시</th>
+                  <th role="columnheader">주문자</th>
+                  <th role="columnheader" className="num">상품수</th>
+                  <th role="columnheader" className="num">금액</th>
+                  <th role="columnheader">상태</th>
+                  <th role="columnheader">다음 작업</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {orders.map((o) => {
                   const shippable = canRegisterShipment(o.status);
                   const deliverable = canMarkDelivered(o.status);
                   const selected = selectedIds.includes(o.id);
                   return (
-                    <tr key={o.id} aria-selected={selected}>
-                      <td>
+                    <tr role="row" key={o.id} aria-selected={selected}>
+                      <td role="cell" className="cell-select">
                         <input
                           type="checkbox"
                           aria-label={`주문 ${o.id} 선택`}
@@ -381,24 +384,24 @@ function AdminOrders() {
                           onChange={() => toggleSelect(o.id)}
                         />
                       </td>
-                      <td>
+                      <td role="cell" className="cell-id">
                         <Link href={detailHref(o.id)} style={{ textDecoration: "underline" }}>
                           #{o.id}
                         </Link>
                       </td>
-                      <td>{serverTime(o.createdAt).toLocaleString("ko-KR")}</td>
-                      <td>
+                      <td role="cell" className="cell-date">{serverTime(o.createdAt).toLocaleString("ko-KR")}</td>
+                      <td role="cell" className="cell-orderer">
                         {o.ordererName} ({o.ordererPhone})
                         <span className="admin-sub">{o.customerEmail ?? "게스트"}</span>
                       </td>
-                      <td className="num">{o.itemCount}</td>
-                      <td className="num">{won(o.totalPrice)}</td>
-                      <td>
+                      <td role="cell" className="num cell-count" data-label="상품수">{o.itemCount}</td>
+                      <td role="cell" className="num cell-price">{won(o.totalPrice)}</td>
+                      <td role="cell" className="cell-status">
                         <Tag variant={orderStatusVariant[o.status] ?? "neutral"}>
                           {orderStatusLabel[o.status] ?? o.status}
                         </Tag>
                       </td>
-                      <td>
+                      <td role="cell" className="cell-action">
                         {shippable && (
                           <Button type="button" onClick={() => openSingleShipment(o.id, o.ordererName)}>
                             운송장 등록
