@@ -39,9 +39,9 @@ describe("parseStaffGuideMarkdown", () => {
 });
 
 describe("getStaffGuides", () => {
-  it("admin.front 의 실제 직원용 설명서 13건을 읽어온다", () => {
+  it("admin.front 의 실제 직원용 설명서 14건을 읽어온다", () => {
     const guides = getStaffGuides();
-    expect(guides).toHaveLength(13);
+    expect(guides).toHaveLength(14);
     expect(getStaffGuideBySlug("product-review")?.title).toContain("검수");
     expect(getStaffGuideBySlug("product-qna-and-reviews")?.title).toContain("Q&A");
     expect(getStaffGuideBySlug("does-not-exist")).toBeNull();
