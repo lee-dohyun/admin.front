@@ -23,6 +23,7 @@ import {
   isProductStatus,
   type ProductStatus,
 } from "@/lib/products";
+import { usePageTitle } from "@/lib/use-page-title";
 
 type Category = { id: number; name: string; parentId: number | null };
 
@@ -405,6 +406,7 @@ export default function ProductForm({
       ? PRODUCT_STATUS_LABEL[baseline.status]
       : undefined;
   const headerTitle = productId ? (baseline.name || `상품 #${productId}`) : "상품 추가";
+  usePageTitle(productId ? baseline.name : undefined);
   const formattedRating =
     reviewStats?.ratingAvg != null ? reviewStats.ratingAvg.toFixed(1) : "-";
   const reviewSummaryText =

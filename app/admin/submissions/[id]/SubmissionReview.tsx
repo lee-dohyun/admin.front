@@ -15,6 +15,7 @@ import {
   Toast,
 } from "@posselect/ui";
 import { REVIEW_NOTE_MAX, STATUS_LABEL, canDecide } from "@/lib/submissions";
+import { usePageTitle } from "@/lib/use-page-title";
 
 type Issue = { id: number; code: string; field: string | null; message: string; severity: "BLOCKING" | "WARNING" };
 type Detail = {
@@ -114,6 +115,8 @@ export default function SubmissionReview({ id }: Readonly<{ id: number }>) {
       stale = true;
     };
   }, [id, apply]);
+
+  usePageTitle(data ? `${data.submission.productName} 검수` : undefined);
 
   const executeDecision = async (decision: "approve" | "request-fix") => {
     setBusy(decision);
