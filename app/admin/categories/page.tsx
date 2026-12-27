@@ -9,10 +9,16 @@ import {
   Dialog,
   Field,
   Input,
+  SkeletonBlock,
   Toast,
 } from "@posselect/ui";
 
 type Category = { id: number; name: string; parentId: number | null; sortOrder: number };
+
+/** 불러오는 동안 자리를 잡아 둘 줄 수. 목록 아래 「새 카테고리 추가」가 첫 화면 밖에서 시작하게 한다. */
+const LOADING_ROWS = 20;
+
+const moveButtonId = (id: number, direction: -1 | 1) => `category-${id}-${direction === -1 ? "up" : "down"}`;
 
 /**
  * 카테고리 관리 화면 (product.api#61 / admin.front#40).
@@ -23,6 +29,7 @@ type Category = { id: number; name: string; parentId: number | null; sortOrder: 
  */
 export default function CategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [name, setName] = useState("");
   const [parentId, setParentId] = useState<number | "">("");
   const [createNameError, setCreateNameError] = useState("");
@@ -51,12 +58,27 @@ export default function CategoriesPage() {
     };
   }, []);
 
-  const load = useCallback(() => {
-    fetch("/api/admin/categories", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : []))
-      .then(setCategories)
-      .catch(() => setCategories([]));
+  // 순서를 바꾸면 줄이 옮겨지면서 버튼이 초점을 잃을 수 있다. 다시 그린 뒤 돌려줄 버튼의 id 를 담아 둔다.
+  const focusAfterMoveRef = useRef<string | null>(null);
+
+  const load = useCallback(async (): Promise<Category[]> => {
+    let next: Category[] = [];
+    try {
+      const res = await fetch("/api/admin/categories", { cache: "no-store" });
+      if (res.ok) next = await res.json();
+    } catch {
+      // 아래에서 빈 목록으로 처리한다.
+    }
+    setCategories(next);
+    return next;
   }, []);
+
+  useEffect(() => {
+    const id = focusAfterMoveRef.current;
+    if (!id) return;
+    focusAfterMoveRef.current = null;
+    document.getElementById(id)?.focus();
+  }, [categories]);
 
   useEffect(() => {
     let stale = false;
@@ -67,6 +89,9 @@ export default function CategoriesPage() {
       })
       .catch(() => {
         if (!stale) setCategories([]);
+      })
+      .finally(() => {
+        if (!stale) setLoaded(true);
       });
     return () => {
       stale = true;
@@ -179,7 +204,7 @@ export default function CategoriesPage() {
     const siblings = category.parentId == null ? topLevel : childrenOf(category.parentId);
     const index = siblings.findIndex((c) => c.id === category.id);
     const neighbor = siblings[index + direction];
-    if (!neighbor) return;
+    if (saving || !neighbor) return;
 
     setSaving(true);
     setError("");
@@ -187,9 +212,17 @@ export default function CategoriesPage() {
       const ok = await putCategory(category, { sortOrder: neighbor.sortOrder });
       if (ok) {
         const okNeighbor = await putCategory(neighbor, { sortOrder: category.sortOrder });
-        if (okNeighbor) showToast("순서를 변경했습니다.");
+        // 다시 읽은 목록을 기준으로 위치를 알린다. 다음 이동도 이 목록의 sortOrder 를 쓰므로 끝날 때까지 기다린다.
+        focusAfterMoveRef.current = moveButtonId(category.id, direction);
+        const next = await load();
+        const nextSiblings = next.filter((c) => c.parentId === category.parentId);
+        const position = nextSiblings.findIndex((c) => c.id === category.id) + 1;
+        if (okNeighbor && position > 0) {
+          showToast(`「${category.name}」 순서를 ${nextSiblings.length}개 중 ${position}번째로 바꿨습니다.`);
+        }
+      } else {
+        await load();
       }
-      load();
     } finally {
       setSaving(false);
     }
@@ -214,6 +247,25 @@ export default function CategoriesPage() {
       setSaving(false);
     }
   };
+
+  /**
+   * `disabled` 대신 `aria-disabled` 를 쓴다. `disabled` 로 바뀌는 순간 키보드 초점이 사라져,
+   * 순서를 한 칸 옮길 때마다 목록 처음부터 다시 찾아와야 하기 때문이다. 실제 차단은 `move` 가 한다.
+   */
+  const renderMoveButton = (category: Category, direction: -1 | 1, atEdge: boolean) => (
+    <Button
+      type="button"
+      variant="ghost"
+      id={moveButtonId(category.id, direction)}
+      className="min-w-9 min-h-9"
+      style={atEdge ? { opacity: 0.45, cursor: "not-allowed" } : undefined}
+      onClick={() => move(category, direction)}
+      aria-disabled={saving || atEdge}
+      aria-label={`${category.name} ${direction === -1 ? "위로" : "아래로"}`}
+    >
+      {direction === -1 ? "↑" : "↓"}
+    </Button>
+  );
 
   const renderRow = (category: Category, siblings: Category[], depth: number) => {
     const index = siblings.findIndex((c) => c.id === category.id);
@@ -269,35 +321,34 @@ export default function CategoriesPage() {
         className="flex items-center justify-between gap-2 py-2.5 px-5"
         style={{ paddingLeft: 20 + depth * 24 }}
       >
-        <span className={depth > 0 ? "text-muted" : "font-medium"}>
+        <span className={`min-w-0 break-words ${depth > 0 ? "text-muted" : "font-medium"}`}>
           {depth > 0 && "└ "}
           {category.name}
         </span>
-        <div className="flex gap-1">
+        <div className="flex flex-none items-center">
+          {renderMoveButton(category, -1, index === 0)}
+          <span className="text-sm text-muted text-center min-w-9" style={{ fontVariantNumeric: "tabular-nums" }}>
+            <span aria-hidden="true">
+              {index + 1}/{siblings.length}
+            </span>
+            <span className="admin-sr">
+              {siblings.length}개 중 {index + 1}번째
+            </span>
+          </span>
+          {renderMoveButton(category, 1, index === siblings.length - 1)}
           <Button
             type="button"
             variant="ghost"
-            onClick={() => move(category, -1)}
-            disabled={saving || index === 0}
-            aria-label={`${category.name} 위로`}
+            className="min-w-9 min-h-9 ml-1"
+            onClick={() => startEdit(category)}
+            disabled={saving}
           >
-            ↑
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => move(category, 1)}
-            disabled={saving || index === siblings.length - 1}
-            aria-label={`${category.name} 아래로`}
-          >
-            ↓
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => startEdit(category)} disabled={saving}>
             수정
           </Button>
           <Button
             type="button"
             variant="ghost"
+            className="min-w-9 min-h-9 ml-4"
             style={{ color: "var(--color-danger)" }}
             onClick={() => setDeleteTarget(category)}
             disabled={saving}
@@ -368,6 +419,15 @@ export default function CategoriesPage() {
         }
       >
         <AdminPanel title="카테고리 목록" flush>
+          {!loaded && (
+            <div role="status" aria-label="카테고리를 불러오는 중">
+              {Array.from({ length: LOADING_ROWS }, (_, i) => (
+                <div key={i} className="flex items-center px-5" style={{ height: 48 }}>
+                  <SkeletonBlock className="skeleton-line" style={{ width: i % 4 === 0 ? "40%" : "55%" }} />
+                </div>
+              ))}
+            </div>
+          )}
           <ul className="flex flex-col m-0 p-0 list-none">
             {topLevel.map((top) => (
               <li key={top.id} style={{ borderBottom: "1px solid var(--color-divider)" }}>
@@ -377,7 +437,7 @@ export default function CategoriesPage() {
                 ))}
               </li>
             ))}
-            {categories.length === 0 && (
+            {loaded && categories.length === 0 && (
               <li className="text-muted text-sm py-6 px-5">등록된 카테고리가 없습니다.</li>
             )}
           </ul>
@@ -416,7 +476,15 @@ export default function CategoriesPage() {
         </Dialog>
       )}
 
-      {toast && <Toast variant="success">{toast}</Toast>}
+      {/* 화면 낭독기는 처음부터 있던 상태 영역의 바뀐 글자만 확실히 읽는다. 나중에 생기는 Toast 는 눈으로만 보게 한다. */}
+      <p role="status" className="admin-sr">
+        {toast}
+      </p>
+      {toast && (
+        <div aria-hidden="true">
+          <Toast variant="success">{toast}</Toast>
+        </div>
+      )}
     </div>
   );
 }
