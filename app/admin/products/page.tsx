@@ -424,29 +424,29 @@ function AdminProductsContent() {
 
         {!loading && !fetchError && products.length > 0 && (
           <>
-            <Table className="admin-table">
-              <thead>
-                <tr>
-                  <th>상태</th>
-                  <th>이름</th>
-                  <th>판매자</th>
-                  <th className="num">가격</th>
-                  <th className="num">재고</th>
-                  <th></th>
+            <Table className="admin-table table-cards product-cards" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader">상태</th>
+                  <th role="columnheader">이름</th>
+                  <th role="columnheader">판매자</th>
+                  <th role="columnheader" className="num">가격</th>
+                  <th role="columnheader" className="num">재고</th>
+                  <th role="columnheader"></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 {products.map((p) => (
-                  <tr key={p.id}>
-                    <td>
+                  <tr role="row" key={p.id}>
+                    <td role="cell" className="cell-status">
                       <Tag variant={PRODUCT_STATUS_LABEL[p.status]?.variant ?? "neutral"}>
                         {PRODUCT_STATUS_LABEL[p.status]?.label ?? p.status}
                       </Tag>
                     </td>
-                    <td className="admin-truncate">{p.name}</td>
-                    <td>{p.sellerName}</td>
-                    <td className="num">{p.price.toLocaleString("ko-KR")}원</td>
-                    <td className="num">
+                    <td role="cell" className="admin-truncate cell-name">{p.name}</td>
+                    <td role="cell" className="cell-seller">{p.sellerName}</td>
+                    <td role="cell" className="num cell-price">{p.price.toLocaleString("ko-KR")}원</td>
+                    <td role="cell" className="num cell-stock" data-label="재고">
                       <div className="inline-flex items-center gap-1.5 justify-end flex-wrap">
                         <span>{(p.totalStock ?? p.stockQuantity).toLocaleString("ko-KR")}</span>
                         {(p.outOfStockVariantCount ?? 0) > 0 && (
@@ -457,7 +457,7 @@ function AdminProductsContent() {
                         )}
                       </div>
                     </td>
-                    <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                    <td role="cell" className="cell-action" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                       {p.status === "LIVE" && (
                         <button
                           type="button"

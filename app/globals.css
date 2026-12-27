@@ -1,2 +1,69 @@
 @import "@posselect/ui/tokens.css";
 @import "tailwindcss";
+
+/*
+ * 좁은 화면에서 목록 표의 한 줄을 카드로 접는다(admin.front#140).
+ * 옆으로 밀어야 보이던 금액·상태·처리 버튼을 첫 화면 폭 안에 둔다. 769px 이상에서는 표 그대로다.
+ * display 를 바꾸면 브라우저가 표 의미를 버리므로, 쓰는 쪽 표에 role 을 직접 적어 둔다.
+ */
+.table-cards .card-select-all { display: contents; }
+.table-cards .card-select-all > span { display: none; }
+
+@media (max-width: 768px) {
+  .table-cards, .table-cards > tbody { display: block; }
+  .table-cards > thead,
+  .table-cards > thead > tr > th:not(.card-head) {
+    position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%);
+  }
+  .table-cards > thead:has(.card-head) {
+    position: static; display: block; width: auto; height: auto; overflow: visible; clip-path: none;
+  }
+  .table-cards > thead > tr { display: block; }
+  .table-cards > thead > tr > th.card-head { display: block; padding: 0 14px; }
+  .table-cards .card-select-all { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  .table-cards .card-select-all > span { display: inline; }
+
+  .table-cards > tbody > tr {
+    display: grid; align-items: center; gap: 6px 10px; padding: 12px 14px;
+    border-bottom: 1px solid var(--color-divider);
+  }
+  .table-cards > tbody > tr:last-child { border-bottom: 0; }
+  /* .admin-table 을 붙여 공용 표의 첫 칸·끝 칸 좌우 여백까지 이긴다. */
+  .admin-table.table-cards > tbody > tr > td { display: block; min-width: 0; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .admin-table.table-cards > tbody > tr > td:empty { display: none; }
+  .table-cards > tbody > tr > td[data-label]::before { content: attr(data-label) " "; font-weight: 400; color: var(--color-neutral-700); }
+  .table-cards > tbody > tr > .admin-truncate { max-width: none; }
+  .table-cards input[type='checkbox'] { width: 24px; height: 24px; }
+  .table-cards .btn { min-height: 36px; }
+
+  .order-cards > tbody > tr {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    grid-template-areas: "select id status" ". orderer price" ". date count" ". action action";
+  }
+  .order-cards .cell-id a { display: inline-flex; align-items: center; min-height: 24px; font-weight: 700; }
+  .order-cards .cell-status { justify-self: end; }
+  .order-cards .cell-orderer, .order-cards .cell-price { align-self: start; }
+  .order-cards .cell-price { font-weight: 700; }
+  .order-cards .cell-date, .order-cards .cell-count { font-size: 12px; color: var(--color-neutral-700); }
+
+  .product-cards > tbody > tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name status" "seller seller" "price stock" "action action";
+  }
+  .product-cards .cell-name { font-weight: 700; }
+  .product-cards .cell-status { justify-self: end; align-self: start; }
+  .product-cards .cell-seller { font-size: 12px; color: var(--color-neutral-700); }
+  .product-cards .cell-price { text-align: left; font-weight: 700; }
+
+  .table-cards .cell-select { grid-area: select; }
+  .table-cards .cell-id { grid-area: id; }
+  .table-cards .cell-name { grid-area: name; }
+  .table-cards .cell-seller { grid-area: seller; }
+  .table-cards .cell-status { grid-area: status; }
+  .table-cards .cell-orderer { grid-area: orderer; }
+  .table-cards .cell-price { grid-area: price; }
+  .table-cards .cell-stock { grid-area: stock; }
+  .table-cards .cell-date { grid-area: date; }
+  .table-cards .cell-count { grid-area: count; }
+  .table-cards .cell-action { grid-area: action; }
+}
