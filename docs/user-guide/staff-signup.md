@@ -5,7 +5,7 @@
 | 대상 | 관리자 화면 계정이 필요한 직원, 신청을 승인하는 시스템 관리자 |
 | 화면 주소 | <https://admin.posselect.com/admin/staff-signups> |
 | 필요한 권한 | 신청: 없음(로그인 화면의 「직원 가입 신청」) / 승인·반려: 시스템 관리자(SYSTEM_ADMIN) |
-| 최종 확인 | (미확인) 배포 전 작성 — 자동 테스트만 통과 |
+| 최종 확인 | 2026-12-27 — 운영에서 신청, 승인(역할 하나)·반려, 승인된 계정의 로그인과 권한 범위, 감사 기록까지 확인(배포 커밋 `c482b46`) |
 | 관련 이슈 | lee-dohyun/gateway#434 |
 
 > 양식: [사용자 설명서 표준](https://github.com/lee-dohyun/architecture/blob/main/docs/USER_GUIDE_STANDARD.md)
